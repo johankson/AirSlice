@@ -159,6 +159,9 @@ screenshots).
   also from the design's copy, since `/instances` hits leave them empty; `ProfilePanel` under the picked profile;
   Printables a separate `ModelDetails` GraphQL query. HTML → `sources::html::to_blocks`
   (p/h/li text blocks); the frontend renders text only.
+- Customizable MakerWorld models: `customizedByMakerLab` in the design JSON (→ `ModelDetails::customizable`, a notice in
+  `ModelPanel`; matched the listed `.scad`/`.f3d` source on 44 models, 2026-12-26). `categoryByMakerLab` isn't a sign of it:
+  empty on some, set on "Image to 3D" models. Without a token the source files have an empty `modelUrl`.
 - Printables: `POST api.printables.com/graphql/`, `getDownloadLink(id, printId, fileType,
   source: model_detail)`. Since 2026-12-26 at the latest it answers `turnstile_verification_failed`
   (Cloudflare's browser check) to servers; lookups still work. Don't try to get past the check. A signed-in

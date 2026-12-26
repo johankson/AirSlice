@@ -64,6 +64,8 @@ export interface ModelDetails {
   collections: number | null;
   license: string | null;
   published_at: number | null;
+  /** MakerWorld can make other versions of it (its customizer). */
+  customizable: boolean;
 }
 
 export type JobState =

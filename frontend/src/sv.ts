@@ -1080,4 +1080,8 @@ export const sv: Record<string, string> = {
   "Not printed ({0})": "Ej utskrivna ({0})",
   "Printed ({0})": "Utskrivna ({0})",
   "{0} printed": "{0} utskrivna",
+  "Customizable model": "Anpassningsbar modell",
+  "The print profiles here are the maker's ready-made versions. To make your own, customize the model on MakerWorld, download the file and upload it on the Print page.": "Utskriftsprofilerna här är skaparens färdiga versioner. Vill du göra en egen anpassar du modellen på MakerWorld, laddar ner filen och laddar upp den på sidan Skriv ut.",
+  "To print it, customize the model on MakerWorld, download the file and upload it on the Print page.": "För att skriva ut den anpassar du modellen på MakerWorld, laddar ner filen och laddar upp den på sidan Skriv ut.",
+  "Customize on MakerWorld ↗": "Anpassa på MakerWorld ↗",
 };

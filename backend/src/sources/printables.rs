@@ -163,6 +163,7 @@ fn details(m: &Value) -> crate::models::ModelDetails {
         collections: None,
         license: m.pointer("/license/name").and_then(|n| n.as_str()).map(str::to_string),
         published_at: text("datePublished").and_then(|d| jiff::Timestamp::strptime("%Y-%m-%dT%H:%M:%S%.f%:z", &d).ok().or_else(|| d.parse::<jiff::Timestamp>().ok())).map(|t| t.as_second()),
+        customizable: false,
     }
 }
 

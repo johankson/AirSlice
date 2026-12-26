@@ -91,6 +91,18 @@ export function ModelPanel({ model, defaultPrinter, openJob }: { model: Resolved
         </div>
       </div>
       {d && <Facts details={d} />}
+      {d?.customizable && (
+        <Notice>
+          <b>{tr("Customizable model")}</b>
+          <br />
+          {model.files.length > 0
+            ? tr("The print profiles here are the maker's ready-made versions. To make your own, customize the model on MakerWorld, download the file and upload it on the Print page.")
+            : tr("To print it, customize the model on MakerWorld, download the file and upload it on the Print page.")}{" "}
+          <a href={model.url} target="_blank" rel="noreferrer">
+            {tr("Customize on MakerWorld ↗")}
+          </a>
+        </Notice>
+      )}
       {model.notes.map((n) => (
         <Notice key={n} tone={n.includes("Settings") ? "warn" : ""}>
           {n.includes("Settings") ? (

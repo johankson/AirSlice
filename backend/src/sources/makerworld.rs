@@ -382,6 +382,7 @@ fn details(d: &Value) -> crate::models::ModelDetails {
         collections: d.get("collectionCount").and_then(|n| n.as_u64()),
         license: text("license"),
         published_at: text("createTime").and_then(|t| t.parse::<jiff::Timestamp>().ok()).map(|t| t.as_second()),
+        customizable: d.get("customizedByMakerLab").and_then(|c| c.as_bool()).unwrap_or(false),
     }
 }
 
@@ -595,6 +596,14 @@ mod tests {
         assert_eq!((x.tags, x.categories), (vec!["box".to_string()], vec!["Organizers".to_string()]));
         assert_eq!((x.likes, x.prints, x.downloads, x.collections), (Some(459), Some(299), Some(591), Some(946)));
         assert_eq!(x.published_at, Some(1719742263));
+        assert!(!x.customizable);
+    }
+
+    #[test]
+    fn spots_customizable_models() {
+        assert!(details(&serde_json::json!({"customizedByMakerLab": true, "categoryByMakerLab": ""})).customizable);
+        // Made with another MakerLab tool: nothing to customize.
+        assert!(!details(&serde_json::json!({"customizedByMakerLab": false, "categoryByMakerLab": "Image to 3D v2"})).customizable);
     }
 
     #[test]
