@@ -4,7 +4,7 @@ import { currentEndpoint, enablePush, pushBlocker } from "./push";
 import type { ApiKey, ConnectionSettings, CostSettings, Info, NotifySettings, NotifyTarget, Printer } from "./types";
 import { PrinterSettings } from "./PrintersView";
 import { forgetCostSettings } from "./Trays";
-import { Notice, fmtSize, timeAgo, toast } from "./ui";
+import { BusyLabel, Notice, fmtSize, timeAgo, toast } from "./ui";
 import { type LangChoice, langChoice, tr, setLangChoice } from "./i18n";
 
 type Bambu = { linked: boolean; valid: boolean | null; email: string | null; region: string; updated_at: number | null };
@@ -181,7 +181,7 @@ function SiteTest({ path, site, auto = false, children }: { path: string; site: 
       {result && <Notice tone={result.ok ? "ok" : "err"}>{result.text}</Notice>}
       <div className="row wrap">
         <button type="button" className="btn small" disabled={busy} onClick={() => void test()}>
-          {busy ? tr("Checking…") : tr("Test connection")}
+          <BusyLabel busy={busy} label={tr("Test connection")} busyLabel={tr("Checking…")} />
         </button>
         {children}
       </div>
@@ -422,7 +422,7 @@ function SpoolmanSection() {
           </button>
           {s.url && (
             <button type="button" className="btn" onClick={test} disabled={!!busy}>
-              {busy === "test" ? tr("Checking…") : tr("Test")}
+              <BusyLabel busy={busy === "test"} label={tr("Test")} busyLabel={tr("Checking…")} />
             </button>
           )}
         </div>
@@ -721,7 +721,7 @@ function Thingiverse() {
                 <small>{tr("Kept on this server and only sent to Thingiverse.")}</small>
               </label>
               <button className="btn primary" disabled={busy || !token.trim()}>
-                {busy ? tr("Checking…") : tr("Save")}
+                <BusyLabel busy={busy} label={tr("Save")} busyLabel={tr("Checking…")} />
               </button>
             </form>
           </>
@@ -1167,7 +1167,7 @@ function TargetEditor({
       </label>
       <div className="row wrap" style={{ gap: 8 }}>
         <button type="button" className="btn small" onClick={onTest} disabled={!!busy}>
-          {busy === `test-${t.id}` ? tr("Sending…") : tr("Send a test")}
+          <BusyLabel busy={busy === `test-${t.id}`} label={tr("Send a test")} busyLabel={tr("Sending…")} />
         </button>
         <button type="button" className="btn small danger" onClick={onRemove}>
           {tr("Remove")}

@@ -4,7 +4,7 @@ import { api } from "./api";
 import type { FtpDataMode, JobRef, MachineProfile, Printer, ProfileChoices, QueueEntry, Tray } from "./types";
 import { TraysSheet, loadedTrays, usePlates } from "./Trays";
 import { filamentWarnings, useFilamentCheck } from "./FilamentCheck";
-import { BOOT_SECS, bootState, CameraView, Notice, Sheet, WarnTip, fmtLeft, Spool, fmtDuration, isBusy, printerState, timeAgo, toast, trayLabel, usePoll, remoteImg } from "./ui";
+import { BOOT_SECS, bootState, BusyLabel, CameraView, Notice, Sheet, WarnTip, fmtLeft, Spool, fmtDuration, isBusy, printerState, timeAgo, toast, trayLabel, usePoll, remoteImg } from "./ui";
 import { lang, locale, tr } from "./i18n";
 
 const SPEEDS: [number, string][] = [
@@ -753,6 +753,7 @@ function PrinterForm({ printer, onClose, onSaved }: { printer: Printer | null; o
   const [machinesError, setMachinesError] = useState<string | null>(null);
   const [choices, setChoices] = useState<ProfileChoices | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   type Check = { ok: boolean; error: string | null };
   const [test, setTest] = useState<{ mqtt: Check; ftp: Check; commands?: Check } | null>(null);
@@ -821,13 +822,16 @@ function PrinterForm({ printer, onClose, onSaved }: { printer: Printer | null; o
   async function runTest() {
     if (!printer) return;
     setTest(null);
+    setError(null);
     setBusy(true);
+    setTesting(true);
     try {
       setTest(await api.post(`printers/${printer.id}/test`));
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      setTesting(false);
     }
   }
 
@@ -1070,11 +1074,11 @@ function PrinterForm({ printer, onClose, onSaved }: { printer: Printer | null; o
 
         <div className="row wrap">
           <button className="btn primary grow" disabled={busy}>
-            {printer ? tr("Save") : tr("Add printer")}
+            {printer ? tr("Save") : <BusyLabel busy={busy} label={tr("Add printer")} busyLabel={tr("Checking…")} />}
           </button>
           {printer && (
             <button type="button" className="btn" onClick={runTest} disabled={busy}>
-              {tr("Test connection")}
+              <BusyLabel busy={testing} label={tr("Test connection")} busyLabel={tr("Checking…")} />
             </button>
           )}
         </div>
