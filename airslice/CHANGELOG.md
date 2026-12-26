@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.18
+
+- The preview shows the plate of the printer you picked, with the model where OrcaSlicer will put it, also when the project was made for another printer. Below it, each of your printer models says whether the plate's content fits: as it is, after Arrange, with fewer objects, or not at all. The prime tower isn't counted. Thanks to @johankson.
+- X1 and P1 printers can't print on the front left corner (18 × 28 mm). AirSlice now says when something may land there, instead of leaving it to OrcaSlicer's "Object conflicts were detected".
+- Print profiles say "Made for X1 Carbon" instead of "for X1 Carbon", and have a tag for each printer model you have: ✓ when the site lists it, "should fit" when its plate is at least as big, else "check the size". Thanks to @johankson.
+- MakerWorld models that can be customized say so, with how to print your own version instead of the maker's sample. Thanks to @johankson.
+- Fixed: the 3D preview went blank when another printer was picked.
+
 ## 0.4.17
 
 - Printables no longer gives files to servers (a browser check: `turnstile_verification_failed`). Models are still looked up and the download is still tried; when Printables refuses, the job shows a link to the model and takes the file you downloaded, then goes on with its title, picture and link. The same goes for MakerWorld and Thingiverse downloads that fail. Such a job never starts printing by itself.
