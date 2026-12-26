@@ -275,13 +275,15 @@ function groups(blocks: { kind: string; text: string }[]): { kind: string; items
   return out;
 }
 
-/** Print volume in mm as in OrcaSlicer's profiles, for the models it's known for. */
+/** Print volume in mm as in OrcaSlicer's profiles (H2C: Bambu Studio's, OrcaSlicer 2.4.2 has none), for the models it's known for. */
 function printVolume(model: string | null | undefined): [number, number, number] | null {
   const m = shortModel(model);
   if (m === "a1 mini") return [180, 180, 180];
   if (["p1p", "p1s", "x1", "x1 carbon", "x1e"].includes(m)) return [256, 256, 250];
   if (["a1", "p2s"].includes(m)) return [256, 256, 256];
   if (["h2d", "h2d pro"].includes(m)) return [350, 320, 325];
+  if (m === "h2c") return [330, 320, 325];
+  if (m === "x2d") return [256, 256, 261];
   if (m === "h2s") return [340, 320, 340];
   return null;
 }

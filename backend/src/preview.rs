@@ -92,8 +92,10 @@ impl Bed {
         let m = printer_model.to_lowercase();
         if m.contains("a1 mini") {
             Bed::rect(180.0, 180.0, 180.0)
-        } else if m.contains("h2d") || m.contains("h2c") {
+        } else if m.contains("h2d") {
             Bed::rect(350.0, 320.0, 325.0)
+        } else if m.contains("h2c") {
+            Bed::rect(330.0, 320.0, 325.0)
         } else if m.contains("h2s") {
             Bed::rect(340.0, 320.0, 340.0)
         } else {
@@ -1250,6 +1252,7 @@ mod tests {
         assert_eq!(b.excluding(&["0x0".into(), "18x0".into(), "18x28".into(), "0x28".into()]).exclude, [18.0, 28.0]);
         assert!(Bed::from_settings(&["bad".into()], None).is_none());
         assert_eq!(Bed::for_model("Bambu Lab A1 mini").width, 180.0);
+        assert_eq!(Bed::for_model("Bambu Lab H2C").width, 330.0);
     }
 
     #[test]
