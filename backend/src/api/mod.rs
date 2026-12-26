@@ -45,6 +45,9 @@ pub fn router(state: Shared) -> Router<Shared> {
             "/settings/thingiverse",
             get(settings::thingiverse).put(settings::set_thingiverse).delete(settings::remove_thingiverse),
         )
+        .route("/bambu/test", post(settings::bambu_test))
+        .route("/settings/printables/test", post(settings::test_printables))
+        .route("/settings/thingiverse/test", post(settings::test_thingiverse))
         .route("/bambu/login", post(settings::bambu_login))
         .route("/bambu/verify", post(settings::bambu_verify))
         .route("/bambu/token", post(settings::bambu_token))

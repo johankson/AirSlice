@@ -90,7 +90,6 @@ geometry, notifications (Telegram/ntfy against mocks), UI flows (Playwright
 screenshots).
 
 **Not run against the real thing yet** (expect fixes here first):
-- the Thingiverse API (built from its public docs, tested against a mock)
 - the live Printables API beyond what the fixtures cover
 - other printer families: A1/A1 mini (`PROT C` FTP, only the fake printer), X1 (camera
   is RTSP, not supported), H2 (`ftp:///` url)
@@ -135,10 +134,10 @@ screenshots).
   anything is sent.
 - Thingiverse (`sources/thingiverse.rs`): anonymous downloads and the API answer 403
   from a server (checked 2026-10-29), so it needs an app token from
-  thingiverse.com/developers (`Data::thingiverse_token`). `GET /things/{id}`,
+  thingiverse.com/apps/create, platform Thing App, type Printing (`Data::thingiverse_token`). `GET /things/{id}`,
   `/things/{id}/files`, `/files/{id}/download` (redirects to the file host; reqwest
-  drops the token on the cross-host redirect). Tested against a mock only
-  (`AIRSLICE_THINGIVERSE_API`); the real API is unverified until someone has a token.
+  drops the token on the cross-host redirect). Works against the real API with an App Token
+  (2026-12-26); `AIRSLICE_THINGIVERSE_API` points tests at a mock.
 - MakerWorld collections (api.bambulab.com/v1/design-service, Bearer token; found
   2026-10-30 from makerworld.com's JS): `GET my/favorites/listlite` (own: id, title,
   designCnt, designCover[]), `GET my/favorites/v2/like` (liked, with creator), `GET
@@ -161,7 +160,11 @@ screenshots).
   Printables a separate `ModelDetails` GraphQL query. HTML → `sources::html::to_blocks`
   (p/h/li text blocks); the frontend renders text only.
 - Printables: `POST api.printables.com/graphql/`, `getDownloadLink(id, printId, fileType,
-  source: model_detail)`.
+  source: model_detail)`. Since 2026-12-26 at the latest it answers `turnstile_verification_failed`
+  (Cloudflare's browser check) to servers; lookups still work.
+- "Test connection" under Settings → Model sites (`SiteTest`; `POST bambu/test`, `settings/printables/test`,
+  `settings/thingiverse/test`): each source's `test` looks up a known Benchy and asks for its download link without reading
+  the file. Only Thingiverse's runs by itself, right after saving a token.
 - File links (`Source::Link`, `sources/direct.rs`): `parse_link` takes a known site's model page first, then a
   site URL whose path ends in a model file (`files.printables.com/…/x.stl`), then any http(s) URL. Any address is
   allowed, LAN included (a local tool; the API key is the permission). The name comes from the path, else

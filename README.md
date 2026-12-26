@@ -154,7 +154,13 @@ location /airslice/ {
 
 - **MakerWorld** only allows downloads for signed-in users. Under **Settings → Model sites**, sign in with your Bambu Lab account (a code is e-mailed to you). Accounts with an authenticator app can paste a token instead (the `token` cookie from makerworld.com). The token stays on your server.
 - **Printables** needs no account.
-- **Thingiverse** needs a free app token from thingiverse.com/developers.
+- **Thingiverse** needs a free app token:
+  1. Sign in at thingiverse.com and open [thingiverse.com/apps/create](https://www.thingiverse.com/apps/create).
+  2. Choose the platform **Thing App** and the type **Printing**, and give the app any name.
+  3. Choose **Create & Get App Key** at the top right. The button may look like an empty white box until you point at it.
+  4. Copy the **App Token** (not the Client ID or Client Secret) and paste it under **Settings → Model sites**. AirSlice tests it when you save, and **Test connection** tests it again.
+
+  <img src="docs/screenshots/thingiverse-create-app.png" width="480" alt="Thingiverse's Create an App page with Thing App and Printing chosen"> <img src="docs/screenshots/thingiverse-app-token.png" width="480" alt="The app's API information on Thingiverse, with App Token at the bottom">
 
 ## 6. API
 

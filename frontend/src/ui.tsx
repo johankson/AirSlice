@@ -205,6 +205,20 @@ export function WarnTip({ lines, label }: { lines: string[]; label?: string }) {
   );
 }
 
+/** A button's text with a busy version ("Checking…") whose dots count up. Both
+ * take up room all the time, so the button keeps its width. */
+export function BusyLabel({ busy, label, busyLabel }: { busy: boolean; label: string; busyLabel: string }) {
+  return (
+    <span className="busy-label">
+      <span className={busy ? "off" : undefined}>{label}</span>
+      <span className={busy ? undefined : "off"}>
+        {busyLabel.replace(/\s*…$/, "")}
+        <span className="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
+      </span>
+    </span>
+  );
+}
+
 export function Notice({ tone = "", children }: { tone?: "" | "err" | "warn" | "ok"; children: ReactNode }) {
   return <div className={`notice ${tone}`} role={tone === "err" ? "alert" : undefined}>{children}</div>;
 }

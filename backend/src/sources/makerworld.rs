@@ -465,6 +465,39 @@ pub async fn download(
     token: &str,
     dest: &Path,
 ) -> anyhow::Result<(u64, Option<String>)> {
+    let (signed, name) = download_link(client, china, design_id, internal_model_id, profile_id, token).await?;
+    // The signed CDN link is used as-is; re-encoding it breaks the signature.
+    let size = super::download_to(client, &signed, dest).await?;
+    Ok((size, name))
+}
+
+/// Designs by Bambu Lab (3D Benchy), for testing the connection.
+const KNOWN_DESIGN: &str = "40146";
+const KNOWN_DESIGN_CHINA: &str = "125824";
+
+/// Does everything a print needs work: the model, its profiles and the start of
+/// a download? Returns the name of the model it asked for.
+pub async fn test(client: &reqwest::Client, china: bool, token: &str) -> anyhow::Result<String> {
+    let id = if china { KNOWN_DESIGN_CHINA } else { KNOWN_DESIGN };
+    let url = format!("https://makerworld.com{}/models/{id}", if china { ".cn" } else { "" });
+    let link = ParsedLink { source: Source::Makerworld, model_id: id.into(), profile_id: None, china, url };
+    let model = resolve(client, &link, Some(token)).await?;
+    let file = model.files.first().ok_or_else(|| anyhow!("MakerWorld answered, but listed no print profiles for the test model."))?;
+    let internal = model.internal_id.as_deref().ok_or_else(|| anyhow!("MakerWorld did not return the model id"))?;
+    let (signed, _) = download_link(client, china, id, internal, &file.id, token).await?;
+    super::check_link(client, &signed).await?;
+    Ok(model.title)
+}
+
+/// The signed link to a print profile's 3MF, and its file name.
+async fn download_link(
+    client: &reqwest::Client,
+    china: bool,
+    design_id: &str,
+    internal_model_id: &str,
+    profile_id: &str,
+    token: &str,
+) -> anyhow::Result<(String, Option<String>)> {
     let base = api_base(china);
     let design = get_json(client, &format!("{base}/v1/design-service/design/{design_id}"), Some(token)).await?;
     let mut manifest = None;
@@ -485,9 +518,7 @@ pub async fn download(
     };
     let signed = signed_url(&manifest)
         .ok_or_else(|| anyhow!("MakerWorld didn't give a download link for this profile. Try another profile, or try again later."))?;
-    // The signed CDN link is used as-is; re-encoding it breaks the signature.
-    let size = super::download_to(client, signed, dest).await?;
-    Ok((size, manifest.get("name").and_then(|n| n.as_str()).map(str::to_string)))
+    Ok((signed.to_string(), manifest.get("name").and_then(|n| n.as_str()).map(str::to_string)))
 }
 
 fn urlencode(s: &str) -> String {

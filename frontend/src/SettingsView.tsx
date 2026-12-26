@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, inHomeAssistant } from "./api";
 import { currentEndpoint, enablePush, pushBlocker } from "./push";
 import type { ApiKey, ConnectionSettings, CostSettings, Info, NotifySettings, NotifyTarget, Printer } from "./types";
 import { PrinterSettings } from "./PrintersView";
 import { forgetCostSettings } from "./Trays";
-import { Notice, fmtSize, timeAgo, toast } from "./ui";
+import { BusyLabel, Notice, fmtSize, timeAgo, toast } from "./ui";
 import { type LangChoice, langChoice, tr, setLangChoice } from "./i18n";
 
 type Bambu = { linked: boolean; valid: boolean | null; email: string | null; region: string; updated_at: number | null };
@@ -72,7 +72,8 @@ export function SettingsView({
             <BambuAccount />
             <h2 className="subsection">Printables</h2>
             <div className="panel">
-              <p className="muted" style={{ margin: 0 }}>{tr("No account needed: paste a printables.com link on the Print page.")}</p>
+              <p className="muted" style={{ marginTop: 0 }}>{tr("No account needed: paste a printables.com link on the Print page.")}</p>
+              <SiteTest path="settings/printables/test" site="Printables" />
             </div>
             <Thingiverse />
           </>
@@ -154,6 +155,52 @@ function useMediaQuery(query: string): boolean {
   return match;
 }
 
+/** "Test connection": the server looks up a model on the site and starts a download. */
+function SiteTest({ path, site, auto = false, children }: { path: string; site: string; auto?: boolean; children?: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function test() {
+    setBusy(true);
+    setResult(null);
+    try {
+      await api.post(path);
+      setResult({ ok: true, text: tr("It works: AirSlice can look up and download models from {0}.", [site]) });
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (auto) void test();
+  }, [auto]);
+
+  return (
+    <>
+      {result && <Notice tone={result.ok ? "ok" : "err"}>{result.text}</Notice>}
+      <div className="row wrap">
+        <button type="button" className="btn small" disabled={busy} onClick={() => void test()}>
+          <BusyLabel busy={busy} label={tr("Test connection")} busyLabel={tr("Checking…")} />
+        </button>
+        {children}
+      </div>
+    </>
+  );
+}
+
+/** While loading: "Loading…" in a box as tall as the content will be, so the
+ * page doesn't jump when it arrives. */
+function LoadingBox({ loading, children }: { loading: boolean; children: ReactNode }) {
+  if (!loading) return <>{children}</>;
+  return (
+    <div className="loading-box">
+      <p className="muted">{tr("Loading…")}</p>
+      <div aria-hidden="true">{children}</div>
+    </div>
+  );
+}
+
 function BambuAccount() {
   const [state, setState] = useState<Bambu | null>(null);
   const [email, setEmail] = useState("");
@@ -165,7 +212,7 @@ function BambuAccount() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => api.get<Bambu>("bambu").then(setState).catch(() => undefined);
+  const load = () => api.get<Bambu>("bambu").then(setState).catch((e) => setError((e as Error).message));
   useEffect(() => {
     load();
   }, []);
@@ -212,26 +259,29 @@ function BambuAccount() {
     <>
       <h2 className="subsection">MakerWorld</h2>
       <div className="panel">
-        {state?.linked ? (
-          <>
+        {/* The sign-in form only once it's known that nobody is signed in. */}
+        {!state && error ? null : !state || state.linked ? (
+          <LoadingBox loading={!state}>
             <p>
-              {tr("Linked{0}{1}", [state.email ? tr(" as {0}", [state.email]) : "", state.valid === false ? "" : "."])}
+              {tr("Linked{0}{1}", [state?.email ? tr(" as {0}", [state?.email]) : "", state?.valid === false ? "" : "."])}
             </p>
-            {state.valid === false && <Notice tone="err">{tr("The sign-in has expired. Sign in again below.")}</Notice>}
+            {state?.valid === false && <Notice tone="err">{tr("The sign-in has expired. Sign in again below.")}</Notice>}
             <p className="faint">{tr("Only used to download files from MakerWorld (it only lets signed-in users download). AirSlice keeps the sign-in token, not your password. Your printer stays offline.")}</p>
-            <button
-              className="btn small"
-              onClick={() => {
-                if (!window.confirm(tr("Unlink your Bambu Lab account? MakerWorld downloads stop working until you sign in again."))) return;
-                run(async () => {
-                  await api.del("bambu");
-                  load();
-                });
-              }}
-            >
-              {tr("Unlink account")}
-            </button>
-          </>
+            <SiteTest path="bambu/test" site="MakerWorld">
+              <button
+                className="btn small"
+                onClick={() => {
+                  if (!window.confirm(tr("Unlink your Bambu Lab account? MakerWorld downloads stop working until you sign in again."))) return;
+                  run(async () => {
+                    await api.del("bambu");
+                    load();
+                  });
+                }}
+              >
+                {tr("Unlink account")}
+              </button>
+            </SiteTest>
+          </LoadingBox>
         ) : (
           <>
             <p className="muted">{tr("Sign in with your Bambu Lab account so this server can download MakerWorld files for you.")}</p>
@@ -248,7 +298,7 @@ function BambuAccount() {
           </>
         )}
 
-        {(!state?.linked || state.valid === false) &&
+        {state && (!state.linked || state.valid === false) &&
           (step === "form" ? (
             <form onSubmit={login} style={{ marginTop: 12 }}>
               <label className="field">
@@ -288,7 +338,7 @@ function BambuAccount() {
             </form>
           ))}
 
-        {!state?.linked && (
+        {state && !state.linked && (
           <details style={{ marginTop: 14 }}>
             <summary className="small muted">{tr("Use an access token instead")}</summary>
             <form
@@ -385,7 +435,7 @@ function SpoolmanSection() {
           </button>
           {s.url && (
             <button type="button" className="btn" onClick={test} disabled={!!busy}>
-              {busy === "test" ? tr("Checking…") : tr("Test")}
+              <BusyLabel busy={busy === "test"} label={tr("Test")} busyLabel={tr("Checking…")} />
             </button>
           )}
         </div>
@@ -606,6 +656,7 @@ function Thingiverse() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   useEffect(() => {
     api
       .get<{ has_token: boolean }>("settings/thingiverse")
@@ -617,7 +668,9 @@ function Thingiverse() {
     setBusy(true);
     setError(null);
     try {
-      setHasToken((await fn()).has_token);
+      const saved = (await fn()).has_token;
+      setHasToken(saved);
+      setJustSaved(saved);
       setToken("");
       toast(done);
     } catch (e) {
@@ -631,36 +684,42 @@ function Thingiverse() {
     <>
       <h2 className="subsection">Thingiverse</h2>
       <div className="panel">
-        {hasToken ? (
-          <>
-            <p>{tr("Token saved. Thingiverse links work.")}</p>
-            <button
-              className="btn small"
-              disabled={busy}
-              onClick={() => {
-                if (!window.confirm(tr("Remove the Thingiverse token? Thingiverse links stop working until you add a new one."))) return;
-                run(() => api.del("settings/thingiverse"), tr("Token removed"));
-              }}
-            >
-              {tr("Remove token")}
-            </button>
-          </>
+        {hasToken === null && error ? null : hasToken !== false ? (
+          <LoadingBox loading={hasToken === null}>
+            <p>{tr("Token saved.")}</p>
+            <SiteTest path="settings/thingiverse/test" site="Thingiverse" auto={justSaved}>
+              <button
+                className="btn small"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm(tr("Remove the Thingiverse token? Thingiverse links stop working until you add a new one."))) return;
+                  void run(() => api.del("settings/thingiverse"), tr("Token removed"));
+                }}
+              >
+                {tr("Remove token")}
+              </button>
+            </SiteTest>
+          </LoadingBox>
         ) : (
           <>
             <p className="muted">{tr("Thingiverse only lets apps download with a developer token. Getting one is free and takes a minute:")}</p>
             <ol className="howto small">
               <li>
                 {tr("Sign in at thingiverse.com, then open ")}
-                <a href="https://www.thingiverse.com/developers" target="_blank" rel="noreferrer">
-                  {tr("thingiverse.com/developers")}
+                <a href="https://www.thingiverse.com/apps/create" target="_blank" rel="noreferrer">
+                  thingiverse.com/apps/create
                 </a>
                 .
               </li>
               <li>
-                {tr("Choose")} <b>{tr("Create an App")}</b>{tr(". Any name works, for example AirSlice.")}
+                {tr("Choose the platform")} <b>Thing App</b> {tr("and the type")} <b>Printing</b>.
               </li>
               <li>
-                {tr("Copy the app's")} <b>{tr("App Token")}</b> {tr("and paste it below.")}
+                {tr("Give the app any name, for example AirSlice, and choose")} <b>Create &amp; Get App Key</b>.{" "}
+                {tr("The button is at the top right and may look like an empty white box until you point at it.")}
+              </li>
+              <li>
+                {tr("Copy the app's")} <b>{tr("App Token")}</b> {tr("(not the Client ID or Client Secret) and paste it below.")}
               </li>
             </ol>
             <form
@@ -675,7 +734,7 @@ function Thingiverse() {
                 <small>{tr("Kept on this server and only sent to Thingiverse.")}</small>
               </label>
               <button className="btn primary" disabled={busy || !token.trim()}>
-                {busy ? tr("Checking…") : tr("Save")}
+                <BusyLabel busy={busy} label={tr("Save")} busyLabel={tr("Checking…")} />
               </button>
             </form>
           </>
@@ -1121,7 +1180,7 @@ function TargetEditor({
       </label>
       <div className="row wrap" style={{ gap: 8 }}>
         <button type="button" className="btn small" onClick={onTest} disabled={!!busy}>
-          {busy === `test-${t.id}` ? tr("Sending…") : tr("Send a test")}
+          <BusyLabel busy={busy === `test-${t.id}`} label={tr("Send a test")} busyLabel={tr("Sending…")} />
         </button>
         <button type="button" className="btn small danger" onClick={onRemove}>
           {tr("Remove")}

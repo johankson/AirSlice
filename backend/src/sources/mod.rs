@@ -145,6 +145,18 @@ pub fn parse_link(input: &str) -> anyhow::Result<ParsedLink> {
     Ok(file_link(url))
 }
 
+/// Does a download link answer? The file isn't read.
+pub async fn check_link(client: &reqwest::Client, url: &str) -> anyhow::Result<()> {
+    match client.get(url).send().await {
+        Ok(r) if r.status().is_success() => Ok(()),
+        Ok(r) => bail!("The site gave a download link, but it answered HTTP {}.", r.status().as_u16()),
+        Err(e) => {
+            tracing::warn!("download link check failed: {e:#}");
+            bail!("The site gave a download link, but the file host couldn't be reached.")
+        }
+    }
+}
+
 /// Stream a URL to disk with a size cap. Returns bytes written.
 pub async fn download_to(client: &reqwest::Client, url: &str, dest: &Path) -> anyhow::Result<u64> {
     let resp = client.get(url).send().await.map_err(|e| {
