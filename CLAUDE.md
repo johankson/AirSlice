@@ -360,7 +360,10 @@ screenshots).
   objects spread over 240 mm failed with "One of the plate is empty…", and sliced after Arrange or with one left out; a 200 mm part
   failed with "over the boundary". `project_preview` returns the file's own bed, so `PlatePreview`'s `bed` prop overrides it when the
   file is sliced again for another printer (`effective === "printer"`), and the layout is placed the same way. `fit.ts` decides for each printer
-  (`Printer.bed`) and shares `packRows` with Arrange; the prime tower isn't counted.
+  (`Printer.bed`) and shares `placeOn`/`arrangeOn` with the preview; the prime tower isn't counted.
+- X1/P1 can't print on the front left 18 × 28 mm (`bed_exclude_area` → `Bed::exclude`). When it moves a layout to a smaller plate
+  (an A1 project counts for a P1S: 256 mm high against 250), OrcaSlicer 2.4.2 centres it beside that corner, 9 mm right and 14 mm back, per axis
+  and only if it fits there. Something on the corner stops it with "Object conflicts were detected" (245 × 245 mm plate, 2026-12-26).
 - Lay on face (PlatePreview `onLayFace`, button in the preview): a tap (< 6 px movement) raycasts `t.models`; meshes carry
   `userData.objectId` (null for a bare mesh), turned groups `userData.turned`. The face normal in world space is aligned to −Z
   (`setFromUnitVectors`) and premultiplied onto the group's quaternion, then read back as Euler "ZYX" → `Turn` / `rotate_x/_y/_z`

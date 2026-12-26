@@ -1014,6 +1014,7 @@ export const sv: Record<string, string> = {
   "Move": "Flytta",
   "Arrange": "Ordna",
   "{0}: fits": "{0}: får plats",
+  "{0}: may hit the front left corner, where it can't print": "{0}: kan hamna på hörnet fram till vänster, där den inte kan skriva ut",
   "{0}: fits after Arrange": "{0}: får plats efter Ordna",
   "{0}: fits with fewer objects": "{0}: får plats med färre objekt",
   "{0}: too big as it lies": "{0}: för stor som den ligger",

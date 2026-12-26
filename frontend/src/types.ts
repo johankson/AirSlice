@@ -472,6 +472,8 @@ export interface Bed {
   width: number;
   depth: number;
   height: number;
+  /** Width and depth of the front left corner it can't print on, 0 when none. */
+  exclude: [number, number];
 }
 
 export interface Printer {

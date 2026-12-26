@@ -10,7 +10,7 @@ import { locale, tr } from "./i18n";
 import { FilamentNotices, useFilamentCheck } from "./FilamentCheck";
 import { FileRow, ModelPanel, SOURCE_NAMES, shortModel } from "./ModelView";
 import { QueueBoard } from "./Queue";
-import { fitOn, type Size } from "./fit";
+import { fitOn, type Layout } from "./fit";
 
 // No `accept` on the file inputs: iOS turns the extensions into file types and
 // has none for STL, so the picker greys those files out. Filter here instead.
@@ -1039,9 +1039,8 @@ function SliceOptions({ job, printers, onChange }: { job: Job; printers: Printer
   const reslice = insp.kind === "sliced" && (copies > 1 || excluded.length > 0 || anyTurned || combining);
   const effective = insp.kind === "sliced" ? (reslice ? "project" : "presliced") : mesh ? "printer" : mode === "auto" ? (sameModel ? "project" : "printer") : mode;
   const anyTray = (trayIds ?? []).some((t) => t >= 0);
-  // How big the plate's content is, from the preview; for which printers it fits.
-  const [sizes, setSizes] = useState<{ layout: Size; items: Size[] } | null>(null);
-  const onSizes = useCallback((layout: Size, items: Size[]) => setSizes({ layout, items }), []);
+  // Where the plate's content is, from the preview; for which printers it fits.
+  const [layout, setLayout] = useState<Layout | null>(null);
   // Copies and added models are laid out by the slicer, and a project's own settings are for its own printer.
   const showFit = insp.kind !== "sliced" && mode !== "project" && !combining && (mesh ? transform.copies ?? 1 : copies) <= 1;
 
@@ -1226,7 +1225,7 @@ function SliceOptions({ job, printers, onChange }: { job: Job; printers: Printer
         colorFor={mesh ? meshColorFor : projectColorFor}
         hidden={excluded}
         bed={!mesh && effective === "printer" ? printer?.bed : undefined}
-        onSizes={onSizes}
+        onLayout={setLayout}
         rotations={mesh ? undefined : turned}
         // A project's turns and moves are by object, so only when its objects are known.
         onLayFace={!mesh && !plateObjects.length ? undefined : (id, t) => {
@@ -1265,7 +1264,7 @@ function SliceOptions({ job, printers, onChange }: { job: Job; printers: Printer
         }
       />
 
-      {showFit && sizes && <PrinterFit printers={printers} layout={sizes.layout} items={sizes.items} loose={plateObjects.length > 0} tower={shownSlots > 1} />}
+      {showFit && layout && <PrinterFit printers={printers} layout={layout} loose={plateObjects.length > 0} tower={shownSlots > 1} />}
 
       {printer && slots.length > 0 && (
         <>
@@ -2040,26 +2039,27 @@ async function reprint(id: string, openJob: (id: string) => void) {
   }
 }
 
-/** Object names, numbered when several share one ("t-rex.stl 1", "t-rex.stl 2"). */
 /** Which of the owner's printers the plate's content fits, as it lies now.
  * `loose`: the objects can be moved and left out. */
-function PrinterFit({ printers, layout, items, loose, tower }: { printers: Printer[]; layout: Size; items: Size[]; loose: boolean; tower: boolean }) {
+function PrinterFit({ printers, layout, loose, tower }: { printers: Printer[]; layout: Layout; loose: boolean; tower: boolean }) {
   const models = new Map(printers.map((p) => [p.machine_profile, p]));
   return (
     <div style={{ marginTop: 10 }}>
       <div className="row wrap" style={{ gap: 6 }}>
         {[...models.values()].map((p) => {
           const name = p.printer_model.replace(/^Bambu Lab /i, "") || p.name;
-          const fit = fitOn(p.bed, layout, items);
+          const fit = fitOn(p.bed, layout);
           return (
             <span key={p.id} className={fit === "fits" ? "tag match" : "tag"}>
               {fit === "fits"
                 ? tr("{0}: fits", [name])
-                : fit === "arrange" && loose
-                  ? tr("{0}: fits after Arrange", [name])
-                  : fit === "fewer" && loose
-                    ? tr("{0}: fits with fewer objects", [name])
-                    : tr("{0}: too big as it lies", [name])}
+                : fit === "corner"
+                  ? tr("{0}: may hit the front left corner, where it can't print", [name])
+                  : fit === "arrange" && loose
+                    ? tr("{0}: fits after Arrange", [name])
+                    : fit === "fewer" && loose
+                      ? tr("{0}: fits with fewer objects", [name])
+                      : tr("{0}: too big as it lies", [name])}
             </span>
           );
         })}
@@ -2069,6 +2069,7 @@ function PrinterFit({ printers, layout, items, loose, tower }: { printers: Print
   );
 }
 
+/** Object names, numbered when several share one ("t-rex.stl 1", "t-rex.stl 2"). */
 function labelObjects(objects: { id: string; name: string }[]): string[] {
   const total = new Map<string, number>();
   for (const o of objects) total.set(o.name, (total.get(o.name) ?? 0) + 1);
