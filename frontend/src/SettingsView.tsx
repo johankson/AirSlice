@@ -200,7 +200,7 @@ function BambuAccount() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => api.get<Bambu>("bambu").then(setState).catch(() => undefined);
+  const load = () => api.get<Bambu>("bambu").then(setState).catch((e) => setError((e as Error).message));
   useEffect(() => {
     load();
   }, []);
@@ -247,7 +247,10 @@ function BambuAccount() {
     <>
       <h2 className="subsection">MakerWorld</h2>
       <div className="panel">
-        {state?.linked ? (
+        {/* The sign-in form only once it's known that nobody is signed in. */}
+        {!state ? (
+          !error && <p className="muted" style={{ margin: 0 }}>{tr("Loading…")}</p>
+        ) : state.linked ? (
           <>
             <p>
               {tr("Linked{0}{1}", [state.email ? tr(" as {0}", [state.email]) : "", state.valid === false ? "" : "."])}
@@ -285,7 +288,7 @@ function BambuAccount() {
           </>
         )}
 
-        {(!state?.linked || state.valid === false) &&
+        {state && (!state.linked || state.valid === false) &&
           (step === "form" ? (
             <form onSubmit={login} style={{ marginTop: 12 }}>
               <label className="field">
@@ -325,7 +328,7 @@ function BambuAccount() {
             </form>
           ))}
 
-        {!state?.linked && (
+        {state && !state.linked && (
           <details style={{ marginTop: 14 }}>
             <summary className="small muted">{tr("Use an access token instead")}</summary>
             <form
@@ -671,7 +674,9 @@ function Thingiverse() {
     <>
       <h2 className="subsection">Thingiverse</h2>
       <div className="panel">
-        {hasToken ? (
+        {hasToken === null ? (
+          !error && <p className="muted" style={{ margin: 0 }}>{tr("Loading…")}</p>
+        ) : hasToken ? (
           <>
             <p>{tr("Token saved.")}</p>
             <SiteTest path="settings/thingiverse/test" site="Thingiverse" auto={justSaved}>
