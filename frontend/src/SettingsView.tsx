@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, inHomeAssistant } from "./api";
 import { currentEndpoint, enablePush, pushBlocker } from "./push";
 import type { ApiKey, ConnectionSettings, CostSettings, Info, NotifySettings, NotifyTarget, Printer } from "./types";
@@ -72,7 +72,8 @@ export function SettingsView({
             <BambuAccount />
             <h2 className="subsection">Printables</h2>
             <div className="panel">
-              <p className="muted" style={{ margin: 0 }}>{tr("No account needed: paste a printables.com link on the Print page.")}</p>
+              <p className="muted" style={{ marginTop: 0 }}>{tr("No account needed: paste a printables.com link on the Print page.")}</p>
+              <SiteTest path="settings/printables/test" site="Printables" />
             </div>
             <Thingiverse />
           </>
@@ -154,6 +155,40 @@ function useMediaQuery(query: string): boolean {
   return match;
 }
 
+/** "Test connection": the server looks up a model on the site and starts a download. */
+function SiteTest({ path, site, auto = false, children }: { path: string; site: string; auto?: boolean; children?: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function test() {
+    setBusy(true);
+    setResult(null);
+    try {
+      await api.post(path);
+      setResult({ ok: true, text: tr("It works: AirSlice can look up and download models from {0}.", [site]) });
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (auto) void test();
+  }, [auto]);
+
+  return (
+    <>
+      {result && <Notice tone={result.ok ? "ok" : "err"}>{result.text}</Notice>}
+      <div className="row wrap">
+        <button type="button" className="btn small" disabled={busy} onClick={() => void test()}>
+          {busy ? tr("Checking…") : tr("Test connection")}
+        </button>
+        {children}
+      </div>
+    </>
+  );
+}
+
 function BambuAccount() {
   const [state, setState] = useState<Bambu | null>(null);
   const [email, setEmail] = useState("");
@@ -219,18 +254,20 @@ function BambuAccount() {
             </p>
             {state.valid === false && <Notice tone="err">{tr("The sign-in has expired. Sign in again below.")}</Notice>}
             <p className="faint">{tr("Only used to download files from MakerWorld (it only lets signed-in users download). AirSlice keeps the sign-in token, not your password. Your printer stays offline.")}</p>
-            <button
-              className="btn small"
-              onClick={() => {
-                if (!window.confirm(tr("Unlink your Bambu Lab account? MakerWorld downloads stop working until you sign in again."))) return;
-                run(async () => {
-                  await api.del("bambu");
-                  load();
-                });
-              }}
-            >
-              {tr("Unlink account")}
-            </button>
+            <SiteTest path="bambu/test" site="MakerWorld">
+              <button
+                className="btn small"
+                onClick={() => {
+                  if (!window.confirm(tr("Unlink your Bambu Lab account? MakerWorld downloads stop working until you sign in again."))) return;
+                  run(async () => {
+                    await api.del("bambu");
+                    load();
+                  });
+                }}
+              >
+                {tr("Unlink account")}
+              </button>
+            </SiteTest>
           </>
         ) : (
           <>
@@ -606,6 +643,7 @@ function Thingiverse() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   useEffect(() => {
     api
       .get<{ has_token: boolean }>("settings/thingiverse")
@@ -617,7 +655,9 @@ function Thingiverse() {
     setBusy(true);
     setError(null);
     try {
-      setHasToken((await fn()).has_token);
+      const saved = (await fn()).has_token;
+      setHasToken(saved);
+      setJustSaved(saved);
       setToken("");
       toast(done);
     } catch (e) {
@@ -633,17 +673,19 @@ function Thingiverse() {
       <div className="panel">
         {hasToken ? (
           <>
-            <p>{tr("Token saved. Thingiverse links work.")}</p>
-            <button
-              className="btn small"
-              disabled={busy}
-              onClick={() => {
-                if (!window.confirm(tr("Remove the Thingiverse token? Thingiverse links stop working until you add a new one."))) return;
-                run(() => api.del("settings/thingiverse"), tr("Token removed"));
-              }}
-            >
-              {tr("Remove token")}
-            </button>
+            <p>{tr("Token saved.")}</p>
+            <SiteTest path="settings/thingiverse/test" site="Thingiverse" auto={justSaved}>
+              <button
+                className="btn small"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm(tr("Remove the Thingiverse token? Thingiverse links stop working until you add a new one."))) return;
+                  void run(() => api.del("settings/thingiverse"), tr("Token removed"));
+                }}
+              >
+                {tr("Remove token")}
+              </button>
+            </SiteTest>
           </>
         ) : (
           <>
@@ -651,16 +693,20 @@ function Thingiverse() {
             <ol className="howto small">
               <li>
                 {tr("Sign in at thingiverse.com, then open ")}
-                <a href="https://www.thingiverse.com/developers" target="_blank" rel="noreferrer">
-                  {tr("thingiverse.com/developers")}
+                <a href="https://www.thingiverse.com/apps/create" target="_blank" rel="noreferrer">
+                  thingiverse.com/apps/create
                 </a>
                 .
               </li>
               <li>
-                {tr("Choose")} <b>{tr("Create an App")}</b>{tr(". Any name works, for example AirSlice.")}
+                {tr("Choose the platform")} <b>Thing App</b> {tr("and the type")} <b>Printing</b>.
               </li>
               <li>
-                {tr("Copy the app's")} <b>{tr("App Token")}</b> {tr("and paste it below.")}
+                {tr("Give the app any name, for example AirSlice, and choose")} <b>Create &amp; Get App Key</b>.{" "}
+                {tr("The button is at the top right and may look like an empty white box until you point at it.")}
+              </li>
+              <li>
+                {tr("Copy the app's")} <b>{tr("App Token")}</b> {tr("(not the Client ID or Client Secret) and paste it below.")}
               </li>
             </ol>
             <form

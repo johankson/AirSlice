@@ -166,6 +166,21 @@ fn details(m: &Value) -> crate::models::ModelDetails {
     }
 }
 
+/// A model by Prusa Research (3D Benchy), for testing the connection.
+const KNOWN_MODEL: &str = "3161";
+
+/// Does everything a print needs work: the model, its files and the start of a
+/// download? Returns the name of the model it asked for.
+pub async fn test(client: &reqwest::Client) -> anyhow::Result<String> {
+    let url = format!("https://www.printables.com/model/{KNOWN_MODEL}");
+    let link = ParsedLink { source: Source::Printables, model_id: KNOWN_MODEL.into(), profile_id: None, china: false, url };
+    let model = resolve(client, &link).await?;
+    let file = model.files.first().ok_or_else(|| anyhow!("Printables answered, but listed no files for the test model."))?;
+    let url = download_url(client, KNOWN_MODEL, file).await?;
+    super::check_link(client, &url).await?;
+    Ok(model.title)
+}
+
 pub async fn download_url(client: &reqwest::Client, model_id: &str, file: &ModelFile) -> anyhow::Result<String> {
     let data = gql(
         client,
@@ -186,6 +201,10 @@ pub async fn download_url(client: &reqwest::Client, model_id: &str, file: &Model
             .and_then(|e| e.as_array())
             .map(|e| e.iter().flat_map(|x| x.get("messages").and_then(|m| m.as_array()).cloned().unwrap_or_default()).filter_map(|m| m.as_str().map(str::to_string)).collect::<Vec<_>>().join("; "))
             .unwrap_or_default();
+        // Cloudflare's browser check (seen 2026-12-26); only a browser can pass it.
+        if msg.contains("turnstile") {
+            bail!("Printables only allows this download from a web browser right now. Download the file in your browser and upload it to AirSlice.");
+        }
         bail!("Printables refused the download{}", if msg.is_empty() { String::new() } else { format!(": {msg}") });
     }
     res.pointer("/output/link")

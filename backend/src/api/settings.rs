@@ -157,6 +157,20 @@ pub async fn bambu_status(State(state): State<Shared>) -> Json<Value> {
     }))
 }
 
+/// Try the MakerWorld sign-in: look up a model and start a download.
+pub async fn bambu_test(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    let acct = state.store.read(|d| d.bambu.clone()).await;
+    let token = acct.token.filter(|t| !t.is_empty()).ok_or_else(|| AppError::bad_request("link a Bambu Lab account first"))?;
+    let model = crate::sources::makerworld::test(&state.http, acct.region == "china", &token).await.map_err(|e| AppError::bad_gateway(format!("{e:#}")))?;
+    Ok(Json(json!({ "model": model })))
+}
+
+/// Try Printables: look up a model and start a download.
+pub async fn test_printables(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    let model = crate::sources::printables::test(&state.http).await.map_err(|e| AppError::bad_gateway(format!("{e:#}")))?;
+    Ok(Json(json!({ "model": model })))
+}
+
 pub async fn bambu_unlink(State(state): State<Shared>) -> ApiResult<Json<Value>> {
     state
         .store
@@ -433,6 +447,13 @@ pub async fn set_thingiverse(State(state): State<Shared>, Json(body): Json<AppTo
     crate::sources::thingiverse::check_token(&state.http, &token).await.map_err(|e| AppError::bad_request(format!("{e:#}")))?;
     state.store.update(move |d| d.thingiverse_token = Some(token)).await?;
     Ok(Json(json!({ "has_token": true })))
+}
+
+/// Try the saved token: look up a model and start a download.
+pub async fn test_thingiverse(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    let token = state.store.read(|d| d.thingiverse_token.clone()).await.ok_or_else(|| AppError::bad_request("save an app token first"))?;
+    let model = crate::sources::thingiverse::test(&state.http, &token).await.map_err(|e| AppError::bad_gateway(format!("{e:#}")))?;
+    Ok(Json(json!({ "model": model })))
 }
 
 pub async fn remove_thingiverse(State(state): State<Shared>) -> ApiResult<Json<Value>> {

@@ -27,14 +27,32 @@ async fn get(client: &reqwest::Client, token: &str, path: &str) -> anyhow::Resul
     }
 }
 
-/// Is the token accepted? Asks for a well-known thing (3DBenchy).
+/// A well-known thing (3DBenchy), for checking the token.
+const KNOWN_THING: &str = "763622";
+
+/// Is the token accepted? Asks for a well-known thing.
 /// Errors other than a refused token count as accepted, so a network hiccup
 /// doesn't block saving it.
 pub async fn check_token(client: &reqwest::Client, token: &str) -> anyhow::Result<()> {
-    match get(client, token, "/things/763622").await {
+    match get(client, token, &format!("/things/{KNOWN_THING}")).await {
         Err(e) if e.to_string().contains("didn't accept the token") => Err(e),
         _ => Ok(()),
     }
+}
+
+/// Does everything a print needs work: the model, its files and the start of a
+/// download? Unlike `check_token`, any problem is an error. Returns the name of
+/// the model it asked for.
+pub async fn test(client: &reqwest::Client, token: &str) -> anyhow::Result<String> {
+    let url = format!("https://www.thingiverse.com/thing:{KNOWN_THING}");
+    let link = ParsedLink { source: Source::Thingiverse, model_id: KNOWN_THING.into(), profile_id: None, china: false, url };
+    let model = resolve(client, &link, token).await?;
+    let file = model.files.first().ok_or_else(|| anyhow!("Thingiverse answered, but listed no files for the test model."))?;
+    // The file itself isn't read.
+    if let FileAnswer::Address(url) = request_file(client, token, &file.id).await? {
+        super::check_link(client, &url).await?;
+    }
+    Ok(model.title)
 }
 
 pub async fn resolve(client: &reqwest::Client, link: &ParsedLink, token: &str) -> anyhow::Result<ResolvedModel> {
@@ -113,9 +131,15 @@ fn to_model(link: &ParsedLink, thing: &Value, files: &Value) -> ResolvedModel {
     }
 }
 
-/// Download a file: the API redirects to the file host (the token isn't
-/// passed on to it). Returns bytes written.
-pub async fn download(client: &reqwest::Client, token: &str, file_id: &str, dest: &Path) -> anyhow::Result<u64> {
+enum FileAnswer {
+    File(reqwest::Response),
+    /// Some answers are JSON with the file's address instead of a redirect.
+    Address(String),
+}
+
+/// Ask for a file: the API redirects to the file host (the token isn't passed
+/// on to it).
+async fn request_file(client: &reqwest::Client, token: &str, file_id: &str) -> anyhow::Result<FileAnswer> {
     let url = format!("{}/files/{file_id}/download", api());
     let resp = client.get(&url).bearer_auth(token).send().await.map_err(|e| {
         tracing::warn!("Thingiverse download failed: {e:#}");
@@ -126,7 +150,6 @@ pub async fn download(client: &reqwest::Client, token: &str, file_id: &str, dest
         401 | 403 => bail!("Thingiverse didn't accept the token for this download. Check it under Settings → Model sites."),
         s => bail!("Thingiverse download failed: HTTP {s}"),
     }
-    // Some answers are JSON with the file's address instead of a redirect.
     if resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("application/json")) {
         let v: Value = resp.json().await?;
         let direct = ["public_url", "direct_url", "url"]
@@ -134,9 +157,17 @@ pub async fn download(client: &reqwest::Client, token: &str, file_id: &str, dest
             .find_map(|k| v.get(*k).and_then(|u| u.as_str()).filter(|u| u.starts_with("http")))
             .ok_or_else(|| anyhow!("Thingiverse didn't say where the file is"))?
             .to_string();
-        return super::download_to(client, &direct, dest).await;
+        return Ok(FileAnswer::Address(direct));
     }
-    super::save_response(resp, dest).await
+    Ok(FileAnswer::File(resp))
+}
+
+/// Download a file. Returns bytes written.
+pub async fn download(client: &reqwest::Client, token: &str, file_id: &str, dest: &Path) -> anyhow::Result<u64> {
+    match request_file(client, token, file_id).await? {
+        FileAnswer::File(resp) => super::save_response(resp, dest).await,
+        FileAnswer::Address(url) => super::download_to(client, &url, dest).await,
+    }
 }
 
 #[cfg(test)]
