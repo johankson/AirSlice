@@ -1055,10 +1055,7 @@ pub async fn preview(
     let printer_id = q.printer_id.clone().or_else(|| job.slice.as_ref().map(|s| s.printer_id.clone()));
     let printer = jobs::find_printer(&state, printer_id.as_deref()).await.ok();
     let bed = match &printer {
-        Some(p) => match state.slicer.profiles().await {
-            Ok(index) => index.bed(&p.machine_profile).unwrap_or_else(|| crate::preview::Bed::for_model(&p.printer_model)),
-            Err(_) => crate::preview::Bed::for_model(&p.printer_model),
-        },
+        Some(p) => super::printers::bed(&state, p).await,
         None => crate::preview::Bed::rect(256.0, 256.0, 256.0),
     };
 

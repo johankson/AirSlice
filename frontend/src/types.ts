@@ -466,6 +466,14 @@ export interface JobRef {
 
 export type FtpDataMode = "auto" | "private" | "clear";
 
+/** A build plate: its outline and the print volume, mm. */
+export interface Bed {
+  shape: [number, number][];
+  width: number;
+  depth: number;
+  height: number;
+}
+
 export interface Printer {
   id: string;
   name: string;
@@ -495,6 +503,7 @@ export interface Printer {
   power?: { on: boolean | null; watts: number | null; off_in: number | null; on_secs?: number | null } | null;
   enabled: boolean;
   is_default: boolean;
+  bed: Bed;
   queue_length: number;
   status: Status;
   current_job?: JobRef | null;

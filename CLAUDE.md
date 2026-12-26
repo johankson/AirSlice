@@ -355,6 +355,12 @@ screenshots).
   SolidCraft donut: 3 slots, 41/38/13 tool changes, 1 h 53 → 3 h 43 with the swaps (2026-12-16).
   Jobs from before (no filaments listed) get `prepare_plain` and a new inspection at start (`recover` → `upgrade_plain_jobs`, which also
   drops their `-input-` preview caches); the page offers no Move/Lay on face for a project whose objects it doesn't know.
+- Slicing for a smaller plate than the project's: OrcaSlicer 2.4.2 centres the layout's box on the new bed (`shrink_to_new_bed`
+  in its CLI) but never rearranges it. Checked 2026-12-26, P1S project on an A1 mini: an off-centre 100 × 123 mm group sliced, two
+  objects spread over 240 mm failed with "One of the plate is empty…", and sliced after Arrange or with one left out; a 200 mm part
+  failed with "over the boundary". `project_preview` returns the file's own bed, so `PlatePreview`'s `bed` prop overrides it when the
+  file is sliced again for another printer (`effective === "printer"`), and the layout is placed the same way. `fit.ts` decides for each printer
+  (`Printer.bed`) and shares `packRows` with Arrange; the prime tower isn't counted.
 - Lay on face (PlatePreview `onLayFace`, button in the preview): a tap (< 6 px movement) raycasts `t.models`; meshes carry
   `userData.objectId` (null for a bare mesh), turned groups `userData.turned`. The face normal in world space is aligned to −Z
   (`setFromUnitVectors`) and premultiplied onto the group's quaternion, then read back as Euler "ZYX" → `Turn` / `rotate_x/_y/_z`
