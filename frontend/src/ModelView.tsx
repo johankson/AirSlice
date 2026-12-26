@@ -263,16 +263,33 @@ function groups(blocks: { kind: string; text: string }[]): { kind: string; items
   return out;
 }
 
-/** Each printer model the owner has, and whether the site lists the file for it.
+/** Print volume in mm as in OrcaSlicer's profiles, for the models it's known for. */
+function printVolume(model: string | null | undefined): [number, number, number] | null {
+  const m = shortModel(model);
+  if (m === "a1 mini") return [180, 180, 180];
+  if (["p1p", "p1s", "x1", "x1 carbon", "x1e"].includes(m)) return [256, 256, 250];
+  if (["a1", "p2s"].includes(m)) return [256, 256, 256];
+  if (["h2d", "h2d pro"].includes(m)) return [350, 320, 325];
+  if (m === "h2s") return [340, 320, 340];
+  return null;
+}
+
+/** Each printer model the owner has: listed for the file by the site, at least
+ * as big as the printer it was made for ("fits"), or for the owner to check.
  * Empty when the site says nothing about printers. */
-function listedFor(file: ModelFile, printers: Printer[]): { model: string; listed: boolean }[] {
+function printersFor(file: ModelFile, printers: Printer[]): { model: string; fit: "listed" | "fits" | "check" }[] {
   const names = [file.printer, ...file.compatible].filter(Boolean).map(shortModel);
   if (names.length === 0) return [];
   const models = new Map(printers.filter((p) => p.printer_model).map((p) => [shortModel(p.printer_model), p.printer_model.replace(/^Bambu Lab /i, "")]));
-  return [...models].map(([key, model]) => ({ model, listed: names.includes(key) }));
+  const made = printVolume(file.printer);
+  return [...models].map(([key, model]) => {
+    const own = printVolume(key);
+    const fits = !!made && !!own && made.every((mm, i) => mm <= own[i]);
+    return { model, fit: names.includes(key) ? "listed" : fits ? "fits" : "check" };
+  });
 }
 
-/** `printers`: the ones to show on the row, as listed for this file or not. */
+/** `printers`: the ones to say on the row whether the file suits. */
 export function FileRow({ file, selected, onSelect, printers, printed = 0 }: { file: ModelFile; selected: boolean; onSelect: () => void; printers: Printer[]; printed?: number }) {
   const rough = roughCost(useCostSettings(), file.prediction_secs, file.weight_g);
   const meta: string[] = [];
@@ -290,9 +307,9 @@ export function FileRow({ file, selected, onSelect, printers, printed = 0 }: { f
         <div className="file-name">{file.name}</div>
         <div className="file-meta">{meta.join(", ")}</div>
         <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
-          {listedFor(file, printers).map(({ model, listed }) => (
-            <span key={model} className={listed ? "tag match" : "tag"}>
-              {listed ? `✓ ${model}` : tr("{0}: not listed", [model])}
+          {printersFor(file, printers).map(({ model, fit }) => (
+            <span key={model} className={fit === "check" ? "tag" : "tag match"}>
+              {fit === "listed" ? `✓ ${model}` : fit === "fits" ? tr("{0}: should fit", [model]) : tr("{0}: check the size", [model])}
             </span>
           ))}
           {printed > 0 && <span className="tag">{printed === 1 ? tr("Printed") : tr("Printed {0} times", [printed])}</span>}
