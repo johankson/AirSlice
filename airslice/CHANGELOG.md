@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- MCP: `reread_tray` lets an AI assistant have the AMS read the RFID tag of the spool in one slot again, like "Re-read" in the app.
+
 ## 0.4.16
 
 - MakerWorld models and print profiles get their English title when MakerWorld has one, in the job, on the printer card and in notifications, instead of the language the maker wrote it in.

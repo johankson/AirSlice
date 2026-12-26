@@ -224,6 +224,15 @@ fn tools() -> Value {
             "annotations": read,
         }),
         json!({
+            "name": "reread_tray", "title": "Re-read an AMS slot",
+            "description": "Have the AMS read the RFID tag of the spool in one slot again, e.g. after a spool swap or when the slot shows the wrong filament. Only Bambu spools have a tag; the external spool has no reader. Not while a print is running, unless the person asks for it (in_print on the AMS unit shows which ones feed it). This only asks the printer, and the AMS may turn the spool while reading: wait about 10 seconds, then see what it found with get_printer.",
+            "inputSchema": {"type": "object", "properties": {
+                "printer_id": id("Printer id from list_printers"),
+                "tray_id": {"type": "integer", "minimum": 0, "description": "Global tray id as in get_printer, which also lists slots with no known filament: AMS unit × 4 + slot, both 0-based (AMS 1 slot 3 = 2); an AMS HT is 128 and up."},
+            }, "required": ["printer_id", "tray_id"]},
+            "annotations": {"destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+        }),
+        json!({
             "name": "upload_file", "title": "Upload a file",
             "description": "Make a job from a file, without printing: the file itself (file_name + file_base64, e.g. a model you just designed) or url, a link straight to the file on any host (a NAS, a file share, Dropbox, Google Drive; the way for anything over 70 MB). The file is downloaded before this returns. Returns the job (state \"ready\" with its plates, or \"failed\" when the file can't be read). Then slice_job to check time, weight and cost, and print_job or queue_job once the person says so. For a model page on MakerWorld, Printables or Thingiverse use create_job instead.",
             "inputSchema": {"type": "object", "properties": {
@@ -383,6 +392,10 @@ fn plan(name: &str, args: &Map<String, Value>) -> Result<Plan, String> {
             true => call(Method::GET, format!("/printers/{}", path_id(args, "printer_id")?), None),
             false => call(Method::GET, "/printers".into(), None),
         },
+        "reread_tray" => {
+            let tray = get_u64(args, "tray_id").ok_or("tray_id is required: a whole number, as in get_printer")?;
+            call(Method::POST, format!("/printers/{}/trays/{tray}/reread", path_id(args, "printer_id")?), None)
+        }
         "list_prints" => {
             let limit = get_u64(args, "limit").unwrap_or(20).clamp(1, 500);
             match args.contains_key("printer_id") {
@@ -843,6 +856,9 @@ mod tests {
             if name == "control_printer" {
                 a.insert("action".into(), json!("pause"));
             }
+            if name == "reread_tray" {
+                a.insert("tray_id".into(), json!(0));
+            }
             assert!(matches!(plan(name, &a), Ok(Plan::Api(_))), "{name}");
         }
     }
@@ -870,6 +886,15 @@ mod tests {
         assert!(plan("get_job", &args(json!({}))).is_err());
         let Ok(Plan::Api(c)) = plan("get_job", &args(json!({"job_id": "4f2c-9a_1"}))) else { panic!() };
         assert_eq!(c.path, "/jobs/4f2c-9a_1");
+    }
+
+    #[test]
+    fn reread_tray_takes_a_tray_number() {
+        let Ok(Plan::Api(c)) = plan("reread_tray", &args(json!({"printer_id": "p1", "tray_id": 128}))) else { panic!() };
+        assert_eq!((c.method, c.path.as_str(), c.body), (Method::POST, "/printers/p1/trays/128/reread", None));
+        for bad in [json!({"printer_id": "p1"}), json!({"printer_id": "p1", "tray_id": -1}), json!({"printer_id": "p1", "tray_id": "1/../2"}), json!({"tray_id": 1})] {
+            assert!(plan("reread_tray", &args(bad.clone())).is_err(), "{bad}");
+        }
     }
 
     #[test]
