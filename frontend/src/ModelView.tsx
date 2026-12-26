@@ -36,7 +36,7 @@ function usePrinted(model: ResolvedModel): Map<string, number> | null {
   return printed;
 }
 
-export function ModelPanel({ model, defaultPrinter, openJob }: { model: ResolvedModel; defaultPrinter: Printer | null; openJob: (id: string) => void }) {
+export function ModelPanel({ model, printers, defaultPrinter, openJob }: { model: ResolvedModel; printers: Printer[]; defaultPrinter: Printer | null; openJob: (id: string) => void }) {
   const mine = shortModel(defaultPrinter?.printer_model);
   const [picked, setPicked] = useState<string | null>(() => {
     const forMine = model.files.find((f) => shortModel(f.printer) === mine);
@@ -115,7 +115,7 @@ export function ModelPanel({ model, defaultPrinter, openJob }: { model: Resolved
                     touched.current = true;
                     setPicked(f.id);
                   }}
-                  printer={defaultPrinter}
+                  printers={printers}
                   printed={printed?.get(f.id) ?? 0}
                 />
                 {picked === f.id && f.info && <ProfilePanel info={f.info} />}
@@ -263,13 +263,20 @@ function groups(blocks: { kind: string; text: string }[]): { kind: string; items
   return out;
 }
 
-export function FileRow({ file, selected, onSelect, printer, printed = 0 }: { file: ModelFile; selected: boolean; onSelect: () => void; printer: Printer | null; printed?: number }) {
-  const mine = shortModel(printer?.printer_model);
-  const madeForMine = !!mine && shortModel(file.printer) === mine;
-  const compatible = !!mine && file.compatible.some((c) => shortModel(c) === mine);
+/** Each printer model the owner has, and whether the site lists the file for it.
+ * Empty when the site says nothing about printers. */
+function listedFor(file: ModelFile, printers: Printer[]): { model: string; listed: boolean }[] {
+  const names = [file.printer, ...file.compatible].filter(Boolean).map(shortModel);
+  if (names.length === 0) return [];
+  const models = new Map(printers.filter((p) => p.printer_model).map((p) => [shortModel(p.printer_model), p.printer_model.replace(/^Bambu Lab /i, "")]));
+  return [...models].map(([key, model]) => ({ model, listed: names.includes(key) }));
+}
+
+/** `printers`: the ones to show on the row, as listed for this file or not. */
+export function FileRow({ file, selected, onSelect, printers, printed = 0 }: { file: ModelFile; selected: boolean; onSelect: () => void; printers: Printer[]; printed?: number }) {
   const rough = roughCost(useCostSettings(), file.prediction_secs, file.weight_g);
   const meta: string[] = [];
-  if (file.printer) meta.push(tr("for {0}", [file.printer]));
+  if (file.printer) meta.push(tr("Made for {0}", [file.printer]));
   if (file.plates) meta.push(file.plates === 1 ? tr("1 plate") : tr("{0} plates", [file.plates]));
   if (file.prediction_secs) meta.push(fmtDuration(file.prediction_secs));
   if (file.weight_g) meta.push(`${Math.round(file.weight_g)} g`);
@@ -283,8 +290,11 @@ export function FileRow({ file, selected, onSelect, printer, printed = 0 }: { fi
         <div className="file-name">{file.name}</div>
         <div className="file-meta">{meta.join(", ")}</div>
         <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
-          {madeForMine && <span className="tag match">{tr("Made for your printer")}</span>}
-          {!madeForMine && compatible && <span className="tag match">{tr("Compatible")}</span>}
+          {listedFor(file, printers).map(({ model, listed }) => (
+            <span key={model} className={listed ? "tag match" : "tag"}>
+              {listed ? `✓ ${model}` : tr("{0}: not listed", [model])}
+            </span>
+          ))}
           {printed > 0 && <span className="tag">{printed === 1 ? tr("Printed") : tr("Printed {0} times", [printed])}</span>}
           {file.need_ams && <span className="tag">{tr("Needs AMS")}</span>}
           {file.filaments.length > 0 && (
@@ -315,7 +325,7 @@ export function ModelPage({ url, printers, openJob }: { url: string; printers: P
       </a>
       {error && <Notice tone="err">{error}</Notice>}
       {!model && !error && <p className="faint">{tr("Loading…")}</p>}
-      {model && <ModelPanel model={model} defaultPrinter={def} openJob={openJob} />}
+      {model && <ModelPanel model={model} printers={printers ?? []} defaultPrinter={def} openJob={openJob} />}
     </main>
   );
 }

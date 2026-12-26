@@ -277,7 +277,7 @@ function Intake({ sharedLink, onSharedConsumed, openJob, defaultPrinter, printer
 
       {error && <Notice tone="err">{error}</Notice>}
 
-      {model && <ModelPanel key={model.url} model={model} defaultPrinter={defaultPrinter} openJob={openJob} />}
+      {model && <ModelPanel key={model.url} model={model} printers={printers ?? []} defaultPrinter={defaultPrinter} openJob={openJob} />}
       {!model && <QueueBoard printers={printers} />}
     </>
   );
@@ -661,7 +661,7 @@ function AddModelSheet({ job, printer, onAdded, onClose }: { job: Job; printer: 
                 <FileRow
                   file={f}
                   selected={f.id === choices.preselected_file_id}
-                  printer={printer}
+                  printers={printer ? [printer] : []}
                   onSelect={() => {
                     if (!busy) void add(() => api.post<Job>(`jobs/${job.id}/extras`, { url: choices.url, file_id: f.id }));
                   }}
