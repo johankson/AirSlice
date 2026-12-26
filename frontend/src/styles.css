@@ -248,6 +248,9 @@ p { margin: 0 0 10px; }
 .btn.ghost { background: transparent; padding-left: 8px; padding-right: 8px; }
 .btn.block { width: 100%; }
 .btn.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+.loading-box { display: grid; }
+.loading-box > * { grid-area: 1 / 1; min-width: 0; }
+.loading-box > div { visibility: hidden; }
 .busy-label { display: inline-grid; justify-items: center; }
 .busy-label > span { grid-area: 1 / 1; white-space: nowrap; }
 .busy-label > .off { visibility: hidden; }

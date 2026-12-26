@@ -189,6 +189,18 @@ function SiteTest({ path, site, auto = false, children }: { path: string; site: 
   );
 }
 
+/** While loading: "Loading…" in a box as tall as the content will be, so the
+ * page doesn't jump when it arrives. */
+function LoadingBox({ loading, children }: { loading: boolean; children: ReactNode }) {
+  if (!loading) return <>{children}</>;
+  return (
+    <div className="loading-box">
+      <p className="muted">{tr("Loading…")}</p>
+      <div aria-hidden="true">{children}</div>
+    </div>
+  );
+}
+
 function BambuAccount() {
   const [state, setState] = useState<Bambu | null>(null);
   const [email, setEmail] = useState("");
@@ -248,14 +260,12 @@ function BambuAccount() {
       <h2 className="subsection">MakerWorld</h2>
       <div className="panel">
         {/* The sign-in form only once it's known that nobody is signed in. */}
-        {!state ? (
-          !error && <p className="muted" style={{ margin: 0 }}>{tr("Loading…")}</p>
-        ) : state.linked ? (
-          <>
+        {!state && error ? null : !state || state.linked ? (
+          <LoadingBox loading={!state}>
             <p>
-              {tr("Linked{0}{1}", [state.email ? tr(" as {0}", [state.email]) : "", state.valid === false ? "" : "."])}
+              {tr("Linked{0}{1}", [state?.email ? tr(" as {0}", [state?.email]) : "", state?.valid === false ? "" : "."])}
             </p>
-            {state.valid === false && <Notice tone="err">{tr("The sign-in has expired. Sign in again below.")}</Notice>}
+            {state?.valid === false && <Notice tone="err">{tr("The sign-in has expired. Sign in again below.")}</Notice>}
             <p className="faint">{tr("Only used to download files from MakerWorld (it only lets signed-in users download). AirSlice keeps the sign-in token, not your password. Your printer stays offline.")}</p>
             <SiteTest path="bambu/test" site="MakerWorld">
               <button
@@ -271,7 +281,7 @@ function BambuAccount() {
                 {tr("Unlink account")}
               </button>
             </SiteTest>
-          </>
+          </LoadingBox>
         ) : (
           <>
             <p className="muted">{tr("Sign in with your Bambu Lab account so this server can download MakerWorld files for you.")}</p>
@@ -674,10 +684,8 @@ function Thingiverse() {
     <>
       <h2 className="subsection">Thingiverse</h2>
       <div className="panel">
-        {hasToken === null ? (
-          !error && <p className="muted" style={{ margin: 0 }}>{tr("Loading…")}</p>
-        ) : hasToken ? (
-          <>
+        {hasToken === null && error ? null : hasToken !== false ? (
+          <LoadingBox loading={hasToken === null}>
             <p>{tr("Token saved.")}</p>
             <SiteTest path="settings/thingiverse/test" site="Thingiverse" auto={justSaved}>
               <button
@@ -691,7 +699,7 @@ function Thingiverse() {
                 {tr("Remove token")}
               </button>
             </SiteTest>
-          </>
+          </LoadingBox>
         ) : (
           <>
             <p className="muted">{tr("Thingiverse only lets apps download with a developer token. Getting one is free and takes a minute:")}</p>
