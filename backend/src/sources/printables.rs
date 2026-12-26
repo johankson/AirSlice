@@ -203,7 +203,7 @@ pub async fn download_url(client: &reqwest::Client, model_id: &str, file: &Model
             .unwrap_or_default();
         // Cloudflare's browser check (seen 2026-12-26); only a browser can pass it.
         if msg.contains("turnstile") {
-            bail!("Printables only allows this download from a web browser right now. Download the file in your browser and upload it to AirSlice.");
+            bail!("Printables only gives this file to a web browser (it checks for robots). Download it from Printables yourself and give it to AirSlice.");
         }
         bail!("Printables refused the download{}", if msg.is_empty() { String::new() } else { format!(": {msg}") });
     }

@@ -520,6 +520,77 @@ where
     get_job(state, &job.id).await.ok_or_else(|| anyhow!("job vanished"))
 }
 
+/// Can a person hand this job its file? Only when the site's own download
+/// failed; AirSlice still knows the model, so the job goes on from there.
+fn wants_file(j: &Job) -> bool {
+    j.state == JobState::Failed
+        && j.inspection.is_none()
+        && !j.files_removed
+        && matches!(j.source, Source::Makerworld | Source::Printables | Source::Thingiverse)
+}
+
+const NO_FILE_WANTED: &str = "this job isn't waiting for a file";
+
+/// The model's file, downloaded by a person in their browser because the site
+/// wouldn't give it to AirSlice (Printables' browser check). The job keeps its
+/// title, picture and link, and is read like an upload.
+pub async fn give_file<S, E>(state: &Shared, id: &str, file_name: &str, chunks: S) -> anyhow::Result<Job>
+where
+    S: futures::Stream<Item = Result<bytes::Bytes, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    let job = get_job(state, id).await.ok_or_else(|| anyhow!("job not found"))?;
+    if !wants_file(&job) {
+        bail!("{NO_FILE_WANTED}");
+    }
+    let (_, file) = uploaded_file(file_name)?;
+    let dir = job_dir(state, id);
+    tokio::fs::create_dir_all(&dir).await?;
+    // Under a name of its own until it is all here: the job stays as it was
+    // when the upload breaks off, and two uploads can't mix.
+    let part = dir.join(format!("upload-{}.part", uuid::Uuid::new_v4().simple()));
+    let size = match save_upload(chunks, &part).await {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err(e);
+        }
+    };
+    let name = input_name(file_name, &file.kind);
+    let taken = change_job(state, id, |j| {
+        if !wants_file(j) {
+            return false;
+        }
+        j.state = JobState::Downloading;
+        j.error = None;
+        // Asked to print by itself a while ago: the plate may not be clear any
+        // more, so a person starts it now.
+        j.auto = false;
+        j.auto_slice = None;
+        j.auto_print = None;
+        // The id stays the site's: "Print again" and the model page know the file by it.
+        j.file.name = file.name.clone();
+        j.file.kind = file.kind.clone();
+        j.file.size_bytes = Some(size);
+        j.push_log(format!("Received “{file_name}”, {:.1} MB", size as f64 / 1_048_576.0));
+        true
+    })
+    .await;
+    if !matches!(taken, Ok((_, true))) {
+        let _ = tokio::fs::remove_file(&part).await;
+        taken?;
+        bail!("{NO_FILE_WANTED}");
+    }
+    let done = match tokio::fs::rename(&part, dir.join(&name)).await {
+        Ok(()) => finish_input(state, id, name).await,
+        Err(e) => Err(anyhow!(e).context("keeping the file")),
+    };
+    if let Err(e) = done {
+        fail(state, id, &e).await;
+    }
+    get_job(state, id).await.ok_or_else(|| anyhow!("job vanished"))
+}
+
 /// A link straight to a model file made into a job the way an upload is: the
 /// file is downloaded and read before this returns (the job may be `Failed`).
 pub async fn create_from_file_link(state: &Shared, url: &str) -> anyhow::Result<Job> {
@@ -3004,6 +3075,38 @@ mod flow_tests {
 
     fn done(state: &Shared) {
         let _ = std::fs::remove_dir_all(&state.cfg.data_dir);
+    }
+
+    #[tokio::test]
+    async fn a_refused_download_goes_on_with_the_persons_file() {
+        let state = app(50).await;
+        let (_, mut file) = uploaded_file("3dbenchy.stl").unwrap();
+        file.id = "49068".into();
+        let mut job = new_job(Source::Printables, "https://www.printables.com/model/3161".into(), "3161".into(), "3D BENCHY".into(), Some("cover".into()), file);
+        job.auto = true;
+        job.auto_print = Some(PrintOptions::default());
+        let id = job.id.clone();
+        insert_job(&state, &job).await.unwrap();
+        let chunks = |parts: Vec<Result<&'static [u8], &'static str>>| futures::stream::iter(parts.into_iter().map(|p| p.map(bytes::Bytes::from_static)));
+        const STL: &[u8] = b"solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid a\n";
+
+        // Still downloading: nothing to hand over.
+        assert!(give_file(&state, &id, "3dbenchy.stl", chunks(vec![Ok(STL)])).await.is_err());
+        fail(&state, &id, &anyhow!("Printables refused")).await;
+        // The wrong kind of file, or an upload that breaks off, changes nothing.
+        assert!(give_file(&state, &id, "all.zip", chunks(vec![Ok(STL)])).await.is_err());
+        assert!(give_file(&state, &id, "3dbenchy.stl", chunks(vec![Ok(&STL[..20]), Err("gone")])).await.is_err());
+        let j = get_job(&state, &id).await.unwrap();
+        assert_eq!((j.state, j.error.as_deref()), (JobState::Failed, Some("Printables refused")));
+        assert_eq!(std::fs::read_dir(job_dir(&state, &id)).unwrap().count(), 0, "no half file left");
+
+        let j = give_file(&state, &id, "3dbenchy (1).stl", chunks(vec![Ok(&STL[..20]), Ok(&STL[20..])])).await.unwrap();
+        assert_eq!(j.state, JobState::Ready, "{:?}", j.error);
+        assert_eq!((j.error, j.source, j.model_title.as_str(), j.file.id.as_str()), (None, Source::Printables, "3D BENCHY", "49068"));
+        assert_eq!((j.file.name.as_str(), j.model_cover.as_deref()), ("3dbenchy (1).stl", Some("cover")));
+        assert!(!j.auto && j.auto_print.is_none(), "never prints by itself after this");
+        // It has its file now.
+        assert!(give_file(&state, &id, "3dbenchy.stl", chunks(vec![Ok(STL)])).await.is_err());
     }
 
     #[tokio::test]

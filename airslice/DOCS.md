@@ -17,7 +17,7 @@ On the printer:
 Open **AirSlice** in the Home Assistant sidebar. You're signed in through Home Assistant, so there's no separate login.
 
 1. **Settings → Printers → Add printer**: enter the IP, serial number, access code and model. Use **Test connection** to check status and uploads.
-2. **Settings → Model sites**: sign in with your Bambu Lab account for MakerWorld (it only allows downloads for signed-in users). Printables needs no account. For Thingiverse, create a free app at thingiverse.com/apps/create and paste its App Token on the same page.
+2. **Settings → Model sites**: sign in with your Bambu Lab account for MakerWorld (it only allows downloads for signed-in users). Printables needs no account, but may only give files to a web browser; the job then asks you to download the file and choose it. For Thingiverse, create a free app at thingiverse.com/apps/create and paste its App Token on the same page.
 3. **Print**: paste a model link, pick a profile or file, pick a plate, check the filament mapping, start.
 
 ## Queue, favourites and print again

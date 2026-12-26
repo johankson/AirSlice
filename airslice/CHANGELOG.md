@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Printables no longer gives files to servers (a browser check: `turnstile_verification_failed`). Models are still looked up and the download is still tried; when Printables refuses, the job shows a link to the model and takes the file you downloaded, then goes on with its title, picture and link. The same goes for MakerWorld and Thingiverse downloads that fail. Such a job never starts printing by itself.
+- "Test connection" for MakerWorld, Printables and Thingiverse under Settings → Model sites, and clearer steps for getting a Thingiverse token.
 - MCP: `reread_tray` lets an AI assistant have the AMS read the RFID tag of the spool in one slot again, like "Re-read" in the app.
 
 ## 0.4.16

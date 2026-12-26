@@ -917,6 +917,19 @@ pub async fn upload(State(state): State<Shared>, mut multipart: axum::extract::M
     Err(AppError::bad_request("no file in the upload (use the form field \"file\")"))
 }
 
+/// The file of a job whose download the site refused (multipart field `file`).
+pub async fn give_file(State(state): State<Shared>, Path(id): Path<String>, mut multipart: axum::extract::Multipart) -> ApiResult<Json<JobView>> {
+    while let Some(field) = multipart.next_field().await.map_err(|e| AppError::bad_request(e.to_string()))? {
+        if field.name() != Some("file") {
+            continue;
+        }
+        let name = field.file_name().unwrap_or("upload.3mf").to_string();
+        let job = jobs::give_file(&state, &id, &name, field).await.map_err(bad)?;
+        return Ok(Json(view(&state, job).await));
+    }
+    Err(AppError::bad_request("no file in the upload (use the form field \"file\")"))
+}
+
 // ------------------------------------------------------------------ models added to the plate
 
 pub async fn add_extra(State(state): State<Shared>, Path(id): Path<String>, Json(body): Json<CreateBody>) -> ApiResult<Json<JobView>> {

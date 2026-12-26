@@ -161,7 +161,10 @@ screenshots).
   (p/h/li text blocks); the frontend renders text only.
 - Printables: `POST api.printables.com/graphql/`, `getDownloadLink(id, printId, fileType,
   source: model_detail)`. Since 2026-12-26 at the latest it answers `turnstile_verification_failed`
-  (Cloudflare's browser check) to servers; lookups still work.
+  (Cloudflare's browser check) to servers; lookups still work. Don't try to get past the check. A signed-in
+  `auth.access_token` cookie as Bearer reportedly still works but lasts ~2 h and only a browser renews it, so it isn't used.
+  Instead a job whose site download failed takes the file from the person: `POST jobs/{id}/file` (`jobs::give_file`,
+  `GiveFile` in PrintView.tsx; MakerWorld/Printables/Thingiverse), keeping title, cover, link and file id; it drops `auto`.
 - "Test connection" under Settings → Model sites (`SiteTest`; `POST bambu/test`, `settings/printables/test`,
   `settings/thingiverse/test`): each source's `test` looks up a known Benchy and asks for its download link without reading
   the file. Only Thingiverse's runs by itself, right after saving a token.

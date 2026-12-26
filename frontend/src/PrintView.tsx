@@ -468,6 +468,7 @@ function JobFlow({ id, printers, reset, openJob }: { id: string; printers: Print
           </div>
         </div>
       )}
+      {job.state === "failed" && !job.inspection && !job.files_removed && SOURCE_NAMES[job.source] && <GiveFile job={job} onChange={setJob} />}
       {job.state === "failed" && !job.inspection && job.source !== "external" && (
         <button className="btn block" onClick={reset} style={{ marginTop: 12 }}>
           {tr("Start over")}
@@ -483,6 +484,59 @@ function JobFlow({ id, printers, reset, openJob }: { id: string; printers: Print
         </ul>
       </details>
     </>
+  );
+}
+
+/** The site wouldn't give AirSlice the file (Printables checks for a browser):
+ * the person downloads it and hands it over, and the job goes on. */
+function GiveFile({ job, onChange }: { job: Job; onChange: (j: Job) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const site = SOURCE_NAMES[job.source];
+
+  async function give(file: File) {
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      onChange(await api.upload<Job>(`jobs/${job.id}/file`, form));
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel" style={{ marginTop: 12 }}>
+      <h2 className="small" style={{ marginTop: 0 }}>{tr("Download the file yourself")}</h2>
+      <ol className="howto small">
+        <li>
+          <a href={job.model_url} target="_blank" rel="noreferrer">
+            {tr("Open the model on {0} ↗", [site])}
+          </a>
+        </li>
+        <li>
+          {tr("Download")} <b style={{ overflowWrap: "anywhere" }}>{job.file.name}</b>
+        </li>
+        <li>{tr("Come back here and choose the downloaded file. The job goes on from there.")}</li>
+      </ol>
+      {error && <Notice tone="err">{error}</Notice>}
+      <button type="button" className="btn go" style={{ marginTop: 12 }} onClick={() => input.current?.click()} disabled={busy}>
+        {busy ? tr("Uploading…") : tr("Choose the downloaded file")}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        onChange={(e) => {
+          const [file] = modelFiles(e.target.files);
+          e.target.value = "";
+          if (file) void give(file);
+        }}
+      />
+    </section>
   );
 }
 

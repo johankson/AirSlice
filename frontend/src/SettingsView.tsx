@@ -72,7 +72,7 @@ export function SettingsView({
             <BambuAccount />
             <h2 className="subsection">Printables</h2>
             <div className="panel">
-              <p className="muted" style={{ marginTop: 0 }}>{tr("No account needed: paste a printables.com link on the Print page.")}</p>
+              <p className="muted" style={{ marginTop: 0 }}>{tr("No account needed: paste a printables.com link on the Print page. Printables may only give the file to a web browser; the job then asks you to download it and choose it.")}</p>
               <SiteTest path="settings/printables/test" site="Printables" />
             </div>
             <Thingiverse />

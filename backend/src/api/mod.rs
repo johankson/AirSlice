@@ -93,6 +93,10 @@ pub fn router(state: Shared) -> Router<Shared> {
         )
         .route("/jobs/{id}/extras/{extra}", axum::routing::delete(jobs::remove_extra))
         .route("/jobs/{id}", get(jobs::get).delete(jobs::delete))
+        .route(
+            "/jobs/{id}/file",
+            post(jobs::give_file).layer(axum::extract::DefaultBodyLimit::max(crate::sources::MAX_DOWNLOAD as usize)),
+        )
         .route("/jobs/{id}/slice", post(jobs::slice))
         .route("/jobs/{id}/slice-all", post(jobs::slice_all))
         .route("/jobs/{id}/print", post(jobs::print))
