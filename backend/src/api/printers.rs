@@ -38,6 +38,8 @@ pub struct PrinterView {
     pub power: Option<crate::power::PowerView>,
     pub enabled: bool,
     pub is_default: bool,
+    /// Its build plate and print volume.
+    pub bed: crate::preview::Bed,
     /// Jobs waiting in this printer's queue.
     pub queue_length: usize,
     pub status: StatusView,
@@ -86,6 +88,12 @@ fn job_ref(j: &crate::models::Job) -> JobRef {
     }
 }
 
+/// The printer's plate from its OrcaSlicer profile, else by its model.
+pub async fn bed(state: &Shared, p: &Printer) -> crate::preview::Bed {
+    let known = state.slicer.profiles().await.ok().and_then(|index| index.bed(&p.machine_profile));
+    known.unwrap_or_else(|| crate::preview::Bed::for_model(&p.printer_model))
+}
+
 pub async fn view(state: &Shared, p: &Printer, default_id: Option<&str>) -> PrinterView {
     PrinterView {
         id: p.id.clone(),
@@ -110,6 +118,7 @@ pub async fn view(state: &Shared, p: &Printer, default_id: Option<&str>) -> Prin
         power: crate::power::view(state, p).await,
         enabled: p.enabled,
         is_default: default_id == Some(p.id.as_str()),
+        bed: bed(state, p).await,
         // Everything queued for its type: any of those can go to this printer.
         queue_length: state.store.read(|d| d.queue.iter().filter(|q| crate::jobs::queue_group(&d.printers, &q.printer_id) == p.machine_profile).count()).await,
         status: with_units_in_print(state, &p.id, state.printers.status(&p.id).await).await,
