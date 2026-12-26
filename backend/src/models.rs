@@ -260,6 +260,9 @@ pub struct ModelDetails {
     pub license: Option<String>,
     /// Unix seconds.
     pub published_at: Option<i64>,
+    /// The site can make other versions of it (MakerWorld's customizer).
+    #[serde(default)]
+    pub customizable: bool,
 }
 
 /// One block of a description: `p` paragraph, `h` heading, `li` list item.
