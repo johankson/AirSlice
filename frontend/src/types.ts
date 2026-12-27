@@ -64,6 +64,8 @@ export interface ModelDetails {
   collections: number | null;
   license: string | null;
   published_at: number | null;
+  /** MakerWorld can make other versions of it (its customizer). */
+  customizable: boolean;
 }
 
 export type JobState =
@@ -464,6 +466,16 @@ export interface JobRef {
 
 export type FtpDataMode = "auto" | "private" | "clear";
 
+/** A build plate: its outline and the print volume, mm. */
+export interface Bed {
+  shape: [number, number][];
+  width: number;
+  depth: number;
+  height: number;
+  /** Width and depth of the front left corner it can't print on, 0 when none. */
+  exclude: [number, number];
+}
+
 export interface Printer {
   id: string;
   name: string;
@@ -493,6 +505,7 @@ export interface Printer {
   power?: { on: boolean | null; watts: number | null; off_in: number | null; on_secs?: number | null } | null;
   enabled: boolean;
   is_default: boolean;
+  bed: Bed;
   queue_length: number;
   status: Status;
   current_job?: JobRef | null;

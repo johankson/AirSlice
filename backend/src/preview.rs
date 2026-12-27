@@ -43,11 +43,14 @@ pub struct Bed {
     pub width: f32,
     pub depth: f32,
     pub height: f32,
+    /// Width and depth of the front left corner the printer can't print on
+    /// (X1/P1: 18 × 28 mm), 0 when it has none.
+    pub exclude: [f32; 2],
 }
 
 impl Bed {
     pub fn rect(width: f32, depth: f32, height: f32) -> Self {
-        Bed { shape: vec![[0.0, 0.0], [width, 0.0], [width, depth], [0.0, depth]], width, depth, height }
+        Bed { shape: vec![[0.0, 0.0], [width, 0.0], [width, depth], [0.0, depth]], width, depth, height, exclude: [0.0, 0.0] }
     }
 
     /// The middle of the printable area.
@@ -71,7 +74,17 @@ impl Bed {
         }
         let (minx, maxx) = shape.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[0]), b.max(p[0])));
         let (miny, maxy) = shape.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
-        Some(Bed { width: maxx - minx, depth: maxy - miny, height: height.unwrap_or(250.0), shape })
+        Some(Bed { width: maxx - minx, depth: maxy - miny, height: height.unwrap_or(250.0), shape, exclude: [0.0, 0.0] })
+    }
+
+    /// With `bed_exclude_area` = ["0x0","18x0","18x28","0x28"], read as OrcaSlicer's
+    /// CLI does: the third point minus the first.
+    pub fn excluding(mut self, area: &[String]) -> Self {
+        let points: Vec<[f32; 2]> = area.iter().filter_map(|p| p.split_once('x').and_then(|(x, y)| Some([x.trim().parse().ok()?, y.trim().parse().ok()?]))).collect();
+        if points.len() >= 4 {
+            self.exclude = [(points[2][0] - points[0][0]).max(0.0), (points[2][1] - points[0][1]).max(0.0)];
+        }
+        self
     }
 
     /// Fallback when no profile is available.
@@ -79,8 +92,10 @@ impl Bed {
         let m = printer_model.to_lowercase();
         if m.contains("a1 mini") {
             Bed::rect(180.0, 180.0, 180.0)
-        } else if m.contains("h2d") || m.contains("h2c") {
+        } else if m.contains("h2d") {
             Bed::rect(350.0, 320.0, 325.0)
+        } else if m.contains("h2c") {
+            Bed::rect(330.0, 320.0, 325.0)
         } else if m.contains("h2s") {
             Bed::rect(340.0, 320.0, 340.0)
         } else {
@@ -945,7 +960,7 @@ pub fn project_preview(path: &Path, plate: u32, fallback_bed: Bed) -> anyhow::Re
             colors = json_strings(&v, "filament_colour").iter().map(|c| crate::threemf::hex_color(c)).collect();
             let height = v.get("printable_height").and_then(|h| h.as_str().and_then(|s| s.parse().ok()).or(h.as_f64().map(|f| f as f32)));
             if let Some(b) = Bed::from_settings(&json_strings(&v, "printable_area"), height) {
-                bed = b;
+                bed = b.excluding(&json_strings(&v, "bed_exclude_area"));
             }
         }
     // A plain 3MF (CAD export) is centred on the bed, as slicing does; its
@@ -1233,8 +1248,11 @@ mod tests {
     fn bed_from_settings() {
         let b = Bed::from_settings(&["0x0".into(), "256x0".into(), "256x256".into(), "0x256".into()], Some(250.0)).unwrap();
         assert_eq!((b.width, b.depth, b.height), (256.0, 256.0, 250.0));
+        assert_eq!(b.exclude, [0.0, 0.0]);
+        assert_eq!(b.excluding(&["0x0".into(), "18x0".into(), "18x28".into(), "0x28".into()]).exclude, [18.0, 28.0]);
         assert!(Bed::from_settings(&["bad".into()], None).is_none());
         assert_eq!(Bed::for_model("Bambu Lab A1 mini").width, 180.0);
+        assert_eq!(Bed::for_model("Bambu Lab H2C").width, 330.0);
     }
 
     #[test]

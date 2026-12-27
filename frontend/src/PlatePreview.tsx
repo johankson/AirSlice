@@ -6,12 +6,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { api } from "./api";
 import { creasedGeometry } from "./meshNormals";
-import type { MeshTransform, Turn } from "./types";
+import { arrangeOn, GAP, placeOn, type Box, type Layout } from "./fit";
+import type { Bed, MeshTransform, Turn } from "./types";
 import { tr } from "./i18n";
 
 export interface PreviewData {
   kind: "layout" | "model";
-  bed: { shape: [number, number][]; width: number; depth: number; height: number };
+  bed: Bed;
   objects: {
     name: string;
     /** 3MF object id; empty for bare meshes. */
@@ -51,13 +52,16 @@ type Props = {
   onLayFace?: (objectId: string | null, turn: Turn) => void;
   /** Offers "Move" (drag an object) and "Arrange". Gets each moved object's id (null for a bare mesh) and its whole move in mm. */
   onMove?: (moves: { id: string | null; dx: number; dy: number }[]) => void;
+  /** The plate it will be sliced for, when that isn't the file's own. */
+  bed?: Bed;
+  /** Gets each object's box as it stands now, before it's placed on `bed`. */
+  onLayout?: (layout: Layout) => void;
 };
 
 /** One object (or one bare model) on the plate, as Move and Arrange see it. */
 type Movable = { id: string | null; move: [number, number] };
 
 const FALLBACK = ["#d9dde0", "#3a6ea5", "#c0392b", "#2f7d5b", "#d9a441", "#7d4fa6", "#4d575e"];
-const GAP = 6; // mm between copies, roughly what the arranger leaves
 
 /** Tipped around X, then Y, then turned around Z, as the slicer does it. */
 function eulerOf(t: Turn) {
@@ -125,7 +129,7 @@ function plateTexture(width: number, depth: number): THREE.CanvasTexture {
   return t;
 }
 
-export default function PlatePreview({ jobId, plate, printerId, source, colorFor, transform, note, hidden, rotations, onLayFace, onMove }: Props) {
+export default function PlatePreview({ jobId, plate, printerId, source, colorFor, transform, note, hidden, rotations, onLayFace, onMove, bed: targetBed, onLayout }: Props) {
   const [picking, setPicking] = useState(false);
   const [moving, setMoving] = useState(false);
   const [offPlate, setOffPlate] = useState(false);
@@ -152,7 +156,12 @@ export default function PlatePreview({ jobId, plate, printerId, source, colorFor
     };
   }, [showSupports, supports, jobId]);
   const host = useRef<HTMLDivElement>(null);
-  const [data, setData] = useState<PreviewData | null>(null);
+  const [loaded, setData] = useState<PreviewData | null>(null);
+  // A project comes with its own printer's plate; show the one it will be sliced for.
+  const bedKey = targetBed ? JSON.stringify(targetBed) : "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => (loaded && targetBed ? { ...loaded, bed: targetBed } : loaded), [loaded, bedKey]);
+  const fileBed = loaded?.bed;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const three = useRef<{
@@ -314,6 +323,8 @@ export default function PlatePreview({ jobId, plate, printerId, source, colorFor
       renderer.dispose();
       renderer.domElement.remove();
       three.current = null;
+      // The next scene gets a new camera, which must be aimed again.
+      fitted.current = "";
     };
     // geometries are tied to data
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -421,18 +432,39 @@ export default function PlatePreview({ jobId, plate, printerId, source, colorFor
         t.models.add(g);
       }
     }
-    // Anything past the plate's edge (0.5 mm slack)?
+    t.models.position.set(0, 0, 0);
     const all = new THREE.Box3().setFromObject(t.models, true);
-    setOffPlate(!all.isEmpty() && (all.min.x < -0.5 || all.min.y < -0.5 || all.max.x > data.bed.width + 0.5 || all.max.y > data.bed.depth + 0.5));
     const placed = all.getSize(new THREE.Vector3());
+    if (onLayout && fileBed && !all.isEmpty()) {
+      const boxes = new Map<string | number, THREE.Box3>();
+      t.models.children.forEach((g, i) => {
+        const key = (g.userData.movable as Movable | undefined)?.id ?? i;
+        const box = new THREE.Box3().setFromObject(g, true);
+        boxes.set(key, boxes.get(key)?.union(box) ?? box);
+      });
+      const items = [...boxes.values()].map((b): Box => ({ x: b.min.x, y: b.min.y, w: b.max.x - b.min.x, d: b.max.y - b.min.y, h: b.max.z - b.min.z }));
+      // A model turned or moved by hand goes in the middle; otherwise the slicer arranges it.
+      const byHand = !transform?.auto_orient && !!(transform?.rotate_x || transform?.rotate_y || transform?.rotate_z || transform?.move_x || transform?.move_y);
+      onLayout({ bed: fileBed, by: data.kind === "layout" ? "project" : byHand ? "middle" : "slicer", items });
+    }
+    // Sliced for another plate, OrcaSlicer moves the layout.
+    if (data.kind === "layout" && targetBed && fileBed && !all.isEmpty()) {
+      const [dx, dy] = placeOn(fileBed, targetBed, { x: all.min.x, y: all.min.y, w: placed.x, d: placed.y, h: placed.z });
+      const by = new THREE.Vector3(dx, dy, 0);
+      t.models.position.copy(by);
+      t.models.updateMatrixWorld(true);
+      all.translate(by);
+    }
+    // Anything past the plate's edge (0.5 mm slack)?
+    setOffPlate(!all.isEmpty() && (all.min.x < -0.5 || all.min.y < -0.5 || all.max.x > data.bed.width + 0.5 || all.max.y > data.bed.depth + 0.5));
     setPlacedSize(data.kind === "layout" && !all.isEmpty() ? [placed.x, placed.y, placed.z] : null);
     // Frame the view when the model changes, not after every move or turn.
-    const view = `${data.bounds.join()}/${data.kind === "model" ? `${layout.s}/${layout.copies.length}` : ""}`;
+    const view = `${data.bed.width}/${data.bounds.join()}/${data.kind === "model" ? `${layout.s}/${layout.copies.length}` : ""}`;
     if (fitted.current !== view) {
       fitted.current = view;
       t.fit();
     } else t.render();
-  }, [data, layout, geometries, colorFor, hidden?.join(), JSON.stringify(rotations ?? {}), showSupports && !!supports?.length]);
+  }, [data, layout, geometries, colorFor, hidden?.join(), JSON.stringify(rotations ?? {}), showSupports && !!supports?.length, transform?.auto_orient]);
 
   // Supports as lines, one layer above the other.
   useEffect(() => {
@@ -583,30 +615,8 @@ export default function PlatePreview({ jobId, plate, printerId, source, colorFor
     }
     const list = [...items].map(([id, { box, move }]) => ({ id, move, w: box.max.x - box.min.x, d: box.max.y - box.min.y, cx: (box.min.x + box.max.x) / 2, cy: (box.min.y + box.max.y) / 2 }));
     if (!list.length) return;
-    list.sort((a, b) => b.d - a.d || b.w - a.w);
-    const rows: { items: typeof list; w: number; d: number }[] = [];
-    for (const it of list) {
-      const row = rows[rows.length - 1];
-      if (row && row.w + GAP + it.w <= data.bed.width - 2 * GAP) {
-        row.items.push(it);
-        row.w += GAP + it.w;
-        row.d = Math.max(row.d, it.d);
-      } else rows.push({ items: [it], w: it.w, d: it.d });
-    }
-    const depth = rows.reduce((s, r) => s + r.d, 0) + GAP * (rows.length - 1);
     const r = (v: number) => Math.round(v * 10) / 10;
-    const moves: { id: string | null; dx: number; dy: number }[] = [];
-    let top = data.bed.depth / 2 + depth / 2;
-    for (const row of rows) {
-      let x = data.bed.width / 2 - row.w / 2;
-      for (const it of row.items) {
-        const [tx, ty] = [x + it.w / 2, top - row.d / 2];
-        moves.push({ id: it.id, dx: r(it.move[0] + tx - it.cx), dy: r(it.move[1] + ty - it.cy) });
-        x += it.w + GAP;
-      }
-      top -= row.d + GAP;
-    }
-    onMove(moves);
+    onMove(arrangeOn(list, data.bed).placed.map(({ item, cx, cy }) => ({ id: item.id, dx: r(item.move[0] + cx - item.cx), dy: r(item.move[1] + cy - item.cy) })));
   };
   const canMove = !!onMove && !!data && (data.kind === "layout" || (layout?.copies.length ?? 0) === 1);
 

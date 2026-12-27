@@ -140,7 +140,7 @@ impl ProfileIndex {
     pub fn bed(&self, machine: &str) -> Option<crate::preview::Bed> {
         let m = self.machines.get(machine)?;
         let height = m.get("printable_height").and_then(|h| h.as_str()?.parse().ok());
-        crate::preview::Bed::from_settings(&strings(m.get("printable_area")), height)
+        Some(crate::preview::Bed::from_settings(&strings(m.get("printable_area")), height)?.excluding(&strings(m.get("bed_exclude_area"))))
     }
 
     pub fn has_machine(&self, name: &str) -> bool {

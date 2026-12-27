@@ -36,7 +36,7 @@ function usePrinted(model: ResolvedModel): Map<string, number> | null {
   return printed;
 }
 
-export function ModelPanel({ model, defaultPrinter, openJob }: { model: ResolvedModel; defaultPrinter: Printer | null; openJob: (id: string) => void }) {
+export function ModelPanel({ model, printers, defaultPrinter, openJob }: { model: ResolvedModel; printers: Printer[]; defaultPrinter: Printer | null; openJob: (id: string) => void }) {
   const mine = shortModel(defaultPrinter?.printer_model);
   const [picked, setPicked] = useState<string | null>(() => {
     const forMine = model.files.find((f) => shortModel(f.printer) === mine);
@@ -91,6 +91,18 @@ export function ModelPanel({ model, defaultPrinter, openJob }: { model: Resolved
         </div>
       </div>
       {d && <Facts details={d} />}
+      {d?.customizable && (
+        <Notice>
+          <b>{tr("Customizable model")}</b>
+          <br />
+          {model.files.length > 0
+            ? tr("The print profiles here are the maker's ready-made versions. To make your own, customize the model on MakerWorld, download the file and upload it on the Print page.")
+            : tr("To print it, customize the model on MakerWorld, download the file and upload it on the Print page.")}{" "}
+          <a href={model.url} target="_blank" rel="noreferrer">
+            {tr("Customize on MakerWorld ↗")}
+          </a>
+        </Notice>
+      )}
       {model.notes.map((n) => (
         <Notice key={n} tone={n.includes("Settings") ? "warn" : ""}>
           {n.includes("Settings") ? (
@@ -115,7 +127,7 @@ export function ModelPanel({ model, defaultPrinter, openJob }: { model: Resolved
                     touched.current = true;
                     setPicked(f.id);
                   }}
-                  printer={defaultPrinter}
+                  printers={printers}
                   printed={printed?.get(f.id) ?? 0}
                 />
                 {picked === f.id && f.info && <ProfilePanel info={f.info} />}
@@ -263,13 +275,39 @@ function groups(blocks: { kind: string; text: string }[]): { kind: string; items
   return out;
 }
 
-export function FileRow({ file, selected, onSelect, printer, printed = 0 }: { file: ModelFile; selected: boolean; onSelect: () => void; printer: Printer | null; printed?: number }) {
-  const mine = shortModel(printer?.printer_model);
-  const madeForMine = !!mine && shortModel(file.printer) === mine;
-  const compatible = !!mine && file.compatible.some((c) => shortModel(c) === mine);
+/** Print volume in mm as in OrcaSlicer's profiles (H2C: Bambu Studio's, OrcaSlicer 2.4.2 has none), for the models it's known for. */
+function printVolume(model: string | null | undefined): [number, number, number] | null {
+  const m = shortModel(model);
+  if (m === "a1 mini") return [180, 180, 180];
+  if (["p1p", "p1s", "x1", "x1 carbon", "x1e"].includes(m)) return [256, 256, 250];
+  if (["a1", "p2s"].includes(m)) return [256, 256, 256];
+  if (["h2d", "h2d pro"].includes(m)) return [350, 320, 325];
+  if (m === "h2c") return [330, 320, 325];
+  if (m === "x2d") return [256, 256, 261];
+  if (m === "h2s") return [340, 320, 340];
+  return null;
+}
+
+/** Each printer model the owner has: listed for the file by the site, at least
+ * as big as the printer it was made for ("fits"), or for the owner to check.
+ * Empty when the site says nothing about printers. */
+function printersFor(file: ModelFile, printers: Printer[]): { model: string; fit: "listed" | "fits" | "check" }[] {
+  const names = [file.printer, ...file.compatible].filter(Boolean).map(shortModel);
+  if (names.length === 0) return [];
+  const models = new Map(printers.filter((p) => p.printer_model).map((p) => [shortModel(p.printer_model), p.printer_model.replace(/^Bambu Lab /i, "")]));
+  const made = printVolume(file.printer);
+  return [...models].map(([key, model]) => {
+    const own = printVolume(key);
+    const fits = !!made && !!own && made.every((mm, i) => mm <= own[i]);
+    return { model, fit: names.includes(key) ? "listed" : fits ? "fits" : "check" };
+  });
+}
+
+/** `printers`: the ones to say on the row whether the file suits. */
+export function FileRow({ file, selected, onSelect, printers, printed = 0 }: { file: ModelFile; selected: boolean; onSelect: () => void; printers: Printer[]; printed?: number }) {
   const rough = roughCost(useCostSettings(), file.prediction_secs, file.weight_g);
   const meta: string[] = [];
-  if (file.printer) meta.push(tr("for {0}", [file.printer]));
+  if (file.printer) meta.push(tr("Made for {0}", [file.printer]));
   if (file.plates) meta.push(file.plates === 1 ? tr("1 plate") : tr("{0} plates", [file.plates]));
   if (file.prediction_secs) meta.push(fmtDuration(file.prediction_secs));
   if (file.weight_g) meta.push(`${Math.round(file.weight_g)} g`);
@@ -283,8 +321,11 @@ export function FileRow({ file, selected, onSelect, printer, printed = 0 }: { fi
         <div className="file-name">{file.name}</div>
         <div className="file-meta">{meta.join(", ")}</div>
         <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
-          {madeForMine && <span className="tag match">{tr("Made for your printer")}</span>}
-          {!madeForMine && compatible && <span className="tag match">{tr("Compatible")}</span>}
+          {printersFor(file, printers).map(({ model, fit }) => (
+            <span key={model} className={fit === "check" ? "tag" : "tag match"}>
+              {fit === "listed" ? `✓ ${model}` : fit === "fits" ? tr("{0}: should fit", [model]) : tr("{0}: check the size", [model])}
+            </span>
+          ))}
           {printed > 0 && <span className="tag">{printed === 1 ? tr("Printed") : tr("Printed {0} times", [printed])}</span>}
           {file.need_ams && <span className="tag">{tr("Needs AMS")}</span>}
           {file.filaments.length > 0 && (
@@ -315,7 +356,7 @@ export function ModelPage({ url, printers, openJob }: { url: string; printers: P
       </a>
       {error && <Notice tone="err">{error}</Notice>}
       {!model && !error && <p className="faint">{tr("Loading…")}</p>}
-      {model && <ModelPanel model={model} defaultPrinter={def} openJob={openJob} />}
+      {model && <ModelPanel model={model} printers={printers ?? []} defaultPrinter={def} openJob={openJob} />}
     </main>
   );
 }
